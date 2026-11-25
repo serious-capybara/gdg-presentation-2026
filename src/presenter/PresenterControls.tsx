@@ -1,0 +1,238 @@
+import { useState, useEffect, useCallback, useRef } from "react";
+import { Button, Glass } from "glisse";
+import {
+  CaretLeftIcon,
+  CaretRightIcon,
+  PauseIcon,
+  PlayIcon,
+} from "@coolicons/react/fill";
+import {
+  AspectRatioIcon,
+  FullscreenIcon,
+  WorkflowIcon,
+} from "@coolicons/react/line";
+import { WorkflowModal } from "./WorkflowModal";
+import { useWorkflow } from "./useWorkflow";
+import type { AspectRatioMode, Slide, UsePresenterReturn } from "./types";
+
+interface PresenterControlsProps {
+  presenter: UsePresenterReturn;
+  slides?: Slide[];
+  className?: string;
+}
+
+const ASPECT_OPTIONS: { value: AspectRatioMode; label: string }[] = [
+  { value: "auto", label: "Auto (Fill)" },
+  { value: "16:9", label: "16:9 (Widescreen)" },
+  { value: "4:3", label: "4:3 (Standard)" },
+];
+
+export function PresenterControls({
+  presenter,
+  slides = [],
+  className = "fixed bottom-8 right-8 z-50",
+}: PresenterControlsProps) {
+  const {
+    current,
+    prev,
+    next,
+    goTo,
+    aspectRatio,
+    setAspectRatio,
+    isFirst,
+    isLast,
+  } = presenter;
+  const [workflowOpen, setWorkflowOpen] = useState(false);
+  const [aspectMenuOpen, setAspectMenuOpen] = useState(false);
+  const navRef = useRef<HTMLElement | null>(null);
+  const [isFullscreen, setIsFullscreen] = useState(
+    () => typeof document !== "undefined" && Boolean(document.fullscreenElement),
+  );
+
+  const workflow = useWorkflow({
+    totalSlides: slides.length,
+    goTo,
+  });
+
+  // Sync with browser fullscreen state (e.g. when exited via Esc)
+  useEffect(() => {
+    const onFullscreenChange = () => {
+      setIsFullscreen(Boolean(document.fullscreenElement));
+    };
+    document.addEventListener("fullscreenchange", onFullscreenChange);
+    return () =>
+      document.removeEventListener("fullscreenchange", onFullscreenChange);
+  }, []);
+
+  // Close aspect ratio popover on outside click or Escape
+  useEffect(() => {
+    if (!aspectMenuOpen) return undefined;
+    const onPointerDown = (e: PointerEvent) => {
+      if (navRef.current && !navRef.current.contains(e.target as Node)) {
+        setAspectMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setAspectMenuOpen(false);
+    };
+    window.addEventListener("pointerdown", onPointerDown);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("pointerdown", onPointerDown);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [aspectMenuOpen]);
+
+  const toggleFullscreen = useCallback(async () => {
+    try {
+      if (!document.fullscreenElement) {
+        setWorkflowOpen(false);
+        setAspectMenuOpen(false);
+        await document.documentElement.requestFullscreen();
+        goTo(current, true);
+      } else {
+        await document.exitFullscreen();
+      }
+    } catch {
+      // Blocked by browser fullscreen policy
+    }
+  }, [current, goTo]);
+
+  const handlePlayToggle = useCallback(async () => {
+    if (!workflow.canPlay) return;
+    if (!workflow.isPlaying && !document.fullscreenElement) {
+      setWorkflowOpen(false);
+      setAspectMenuOpen(false);
+      try {
+        await document.documentElement.requestFullscreen();
+      } catch {
+        // Blocked by browser fullscreen policy
+      }
+    }
+    workflow.togglePlay();
+  }, [workflow]);
+
+  // Hide controls in fullscreen; navigation stays active via keyboard
+  if (isFullscreen) {
+    return null;
+  }
+
+  return (
+    <>
+      <nav ref={navRef} aria-label="Presentation controls" className={className}>
+        {/* Floating upward aspect-ratio menu (rendered outside the pill so the pill stays compact) */}
+        {aspectMenuOpen && (
+          <Glass
+            role="menu"
+            aria-label="Aspect ratio options"
+            className="absolute bottom-full right-0 mb-3 min-w-[200px] rounded-2xl p-2 flex flex-col gap-1.5 z-50"
+          >
+            {ASPECT_OPTIONS.map((opt) => (
+              <Button
+                key={opt.value}
+                role="menuitemradio"
+                aria-checked={aspectRatio === opt.value}
+                variant={aspectRatio === opt.value ? "filled" : "glass"}
+                onClick={() => {
+                  setAspectRatio(opt.value);
+                  setAspectMenuOpen(false);
+                }}
+                className="w-full justify-start text-left text-sm cursor-pointer"
+              >
+                {opt.label}
+              </Button>
+            ))}
+          </Glass>
+        )}
+
+        <Glass className="inline-flex items-center gap-1.5 rounded-full p-1.5">
+          <Button
+            variant="glass"
+            icon={<CaretLeftIcon width={20} height={20} aria-hidden="true" />}
+            onClick={prev}
+            disabled={isFirst || slides.length === 0}
+            aria-label="Previous slide"
+            title="Previous (←)"
+            className="cursor-pointer"
+          />
+
+          <Button
+            variant={
+              workflowOpen || workflow.rules.length > 0 ? "filled" : "glass"
+            }
+            icon={<WorkflowIcon width={20} height={20} aria-hidden="true" />}
+            onClick={() => {
+              setAspectMenuOpen(false);
+              setWorkflowOpen((v) => !v);
+            }}
+            aria-pressed={workflowOpen}
+            aria-label="Open workflow automation"
+            title="Workflow automation"
+            className="cursor-pointer"
+          />
+
+          <Button
+            variant={workflow.isPlaying ? "filled" : "glass"}
+            icon={
+              workflow.isPlaying ? (
+                <PauseIcon width={20} height={20} aria-hidden="true" />
+              ) : (
+                <PlayIcon width={20} height={20} aria-hidden="true" />
+              )
+            }
+            onClick={handlePlayToggle}
+            disabled={!workflow.canPlay}
+            aria-pressed={workflow.isPlaying}
+            aria-label={
+              workflow.isPlaying ? "Pause automation" : "Play automation"
+            }
+            title={workflow.isPlaying ? "Pause automation" : "Play automation"}
+            className="cursor-pointer"
+          />
+
+          <Button
+            variant={
+              aspectMenuOpen || aspectRatio !== "auto" ? "filled" : "glass"
+            }
+            icon={<AspectRatioIcon width={20} height={20} aria-hidden="true" />}
+            onClick={() => setAspectMenuOpen((v) => !v)}
+            aria-expanded={aspectMenuOpen}
+            aria-haspopup="menu"
+            aria-label="Aspect ratio"
+            title="Aspect ratio"
+            className="cursor-pointer"
+          />
+
+          <Button
+            variant="glass"
+            icon={<FullscreenIcon width={20} height={20} aria-hidden="true" />}
+            onClick={toggleFullscreen}
+            aria-label="Enter fullscreen"
+            title="Enter fullscreen"
+            className="cursor-pointer"
+          />
+
+          <Button
+            variant="glass"
+            icon={<CaretRightIcon width={20} height={20} aria-hidden="true" />}
+            onClick={next}
+            disabled={isLast || slides.length === 0}
+            aria-label="Next slide"
+            title="Next (→)"
+            className="cursor-pointer"
+          />
+        </Glass>
+      </nav>
+
+      <WorkflowModal
+        open={workflowOpen}
+        onClose={() => setWorkflowOpen(false)}
+        slides={slides}
+        rules={workflow.rules}
+        onAddRule={workflow.addRule}
+        onUpdateRule={workflow.updateRule}
+        onRemoveRule={workflow.removeRule}
+      />
+    </>
+  );
+}

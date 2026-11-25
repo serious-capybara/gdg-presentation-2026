@@ -1,0 +1,66 @@
+.bubble-menu-contained {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: center;
+  width: 100%;
+  pointer-events: auto;
+}
+
+.bubble-menu-contained .pill-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: clamp(10px, 1.4cqw, 22px);
+  max-width: 44cqw;
+}
+
+.bubble-menu-contained .pill-col {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.bubble-menu-contained .pill-link {
+  --pill-bg: #1a73e8;
+  --pill-color: #ffffff;
+  --item-rot: 0deg;
+  --hover-bg: #34a853;
+  --hover-color: #ffffff;
+  padding: clamp(0.85rem, 2.2cqh, 1.65rem) clamp(1.5rem, 2.6cqw, 3rem);
+  font-size: clamp(1rem, 2.4cqw, 2.6rem);
+  font-weight: 600;
+  line-height: 1.15;
+  border-radius: 999px;
+  background: var(--pill-bg);
+  color: var(--pill-color);
+  text-decoration: none;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  transition:
+    background 0.3s ease,
+    color 0.3s ease,
+    transform 0.25s ease;
+  will-change: transform, opacity;
+  white-space: nowrap;
+  transform: rotate(var(--item-rot));
+}
+
+.bubble-menu-contained .pill-link:hover {
+  transform: rotate(var(--item-rot)) scale(1.06);
+  background: var(--hover-bg);
+  color: var(--hover-color);
+}
+
+.bubble-menu-contained .pill-label {
+  display: inline-block;
+  will-change: transform, opacity;
+}

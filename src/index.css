@@ -1,0 +1,98 @@
+@import "tailwindcss";
+
+:root {
+  --text: #52525b;
+  --text-h: #09090b;
+  --bg: #fafafa;
+  --bg-glow: rgba(0, 122, 255, 0.06);
+  --bg-glow-secondary: rgba(88, 86, 214, 0.05);
+  --border: #e4e4e7;
+  --code-bg: #f4f4f5;
+  --accent: #007aff;
+
+  --sans: "Google Sans Flex", system-ui, -apple-system, BlinkMacSystemFont,
+    "Segoe UI", Roboto, sans-serif;
+  --heading: "Google Sans Flex", system-ui, -apple-system, BlinkMacSystemFont,
+    "Segoe UI", Roboto, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  font-family: var(--sans);
+  color-scheme: light dark;
+  color: var(--text);
+  background: var(--bg);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --text: #a1a1aa;
+    --text-h: #fafafa;
+    --bg: #09090b;
+    --bg-glow: rgba(10, 132, 255, 0.12);
+    --bg-glow-secondary: rgba(94, 92, 230, 0.09);
+    --border: #27272a;
+    --code-bg: #18181b;
+    --accent: #0a84ff;
+  }
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  font-family: var(--sans);
+  background-color: var(--bg);
+  overflow: hidden;
+}
+
+#root {
+  width: 100%;
+  height: 100%;
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Subtle keynote ambient backdrop */
+.presentation-canvas {
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(
+      ellipse 70% 55% at 50% 42%,
+      var(--bg-glow),
+      transparent 70%
+    ),
+    radial-gradient(
+      ellipse 50% 45% at 85% 88%,
+      var(--bg-glow-secondary),
+      transparent 65%
+    );
+}
+
+/* Glisse Liquid Glass refraction & surface configuration */
+:root {
+  --lg-glass-bend: 5;
+  --lg-glass-dispersion: 1.4;
+  --lg-rim-shine: 0.28;
+  --lg-blur: 2px;
+  --lg-glass: rgba(20, 24, 38, 0.22);
+  --lg-glass-active: rgba(255, 255, 255, 0.16);
+  --lg-edge: rgba(255, 255, 255, 0.22);
+  --lg-surface: rgba(20, 24, 38, 0.55);
+  --lg-surface-edge: rgba(255, 255, 255, 0.22);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

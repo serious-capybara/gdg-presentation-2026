@@ -1,0 +1,77 @@
+import type { CSSProperties, ReactNode } from "react";
+import { SlideRefreshContext } from "./slideRefreshContext";
+import type { AspectRatioMode, Slide } from "./types";
+
+interface SlideViewProps {
+  slides: Slide[];
+  current: number;
+  refreshKey?: number;
+  aspectRatio?: AspectRatioMode;
+  emptyContent?: ReactNode;
+  className?: string;
+}
+
+const STAGE_SIZE_STYLES: Record<AspectRatioMode, CSSProperties> = {
+  auto: {
+    position: "absolute",
+    inset: 0,
+    width: "100%",
+    height: "100%",
+    containerType: "size",
+  },
+  "16:9": {
+    width: "min(100vw, calc(100vh * 16 / 9))",
+    height: "min(100vh, calc(100vw * 9 / 16))",
+    containerType: "size",
+  },
+  "4:3": {
+    width: "min(100vw, calc(100vh * 4 / 3))",
+    height: "min(100vh, calc(100vw * 3 / 4))",
+    containerType: "size",
+  },
+};
+
+export function SlideView({
+  slides,
+  current,
+  refreshKey = 0,
+  aspectRatio = "auto",
+  emptyContent,
+  className = "",
+}: SlideViewProps) {
+  const slide = slides[current];
+
+  if (!slide) {
+    if (emptyContent) {
+      return <div className={`w-full h-full ${className}`}>{emptyContent}</div>;
+    }
+
+    return (
+      <div
+        className={`flex items-center justify-center h-full select-none ${className}`}
+      >
+        <p className="text-[var(--text)] text-lg tracking-tight">
+          No slides yet.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <SlideRefreshContext.Provider value={refreshKey}>
+      <div
+        className={`relative w-full h-full flex items-center justify-center ${
+          aspectRatio !== "auto" ? "bg-black" : ""
+        }`}
+      >
+        <div
+          key={slide.id ?? current}
+          style={STAGE_SIZE_STYLES[aspectRatio]}
+          className={`relative overflow-hidden ${className}`}
+        >
+          {slide.content}
+        </div>
+      </div>
+    </SlideRefreshContext.Provider>
+  );
+}
