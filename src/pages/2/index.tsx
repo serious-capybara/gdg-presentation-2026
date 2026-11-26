@@ -4,6 +4,8 @@ import { AnimatePresence, motion } from "motion/react";
 import { useSlideRefreshKey } from "../../presenter";
 import GradientWaves from "../../components/GradientWaves/GradientWaves";
 import LogoLoop from "../../components/LogoLoop/LogoLoop";
+import StickerField from "../../components/StickerField/StickerField";
+import type { StickerZone } from "../../components/StickerField/StickerField";
 import devfestLogo from "../../assets/devfest-2026-logo.png";
 
 /* Sponsor logos */
@@ -52,6 +54,18 @@ const AGENDA_ITEMS: AgendaItem[] = [
 ];
 
 const ITEM_DURATION_SEC = 3;
+
+const STICKER_ZONES: StickerZone[] = [
+  { xPct: 9, yPct: 14 },
+  { xPct: 91, yPct: 14 },
+  { xPct: 18, yPct: 11 },
+  { xPct: 82, yPct: 11 },
+  { xPct: 9, yPct: 38 },
+  { xPct: 9, yPct: 62 },
+  { xPct: 91, yPct: 38 },
+  { xPct: 91, yPct: 62 },
+  { xPct: 12, yPct: 79 },
+];
 
 export const title = "2 · Program Agenda";
 export const defaultDuration = AGENDA_ITEMS.length * ITEM_DURATION_SEC;
@@ -233,6 +247,14 @@ export default function Slide2() {
           />
         </motion.div>
       </div>
+
+      {/* Dynamic stickers popping into empty flanks & corners */}
+      <StickerField
+        key={`stickers-${refreshKey}`}
+        zones={STICKER_ZONES}
+        count={4}
+        className="z-20"
+      />
     </div>
   );
 }

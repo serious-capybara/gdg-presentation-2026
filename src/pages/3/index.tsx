@@ -7,6 +7,8 @@ import DepthCarousel from "../../components/DepthCarousel/DepthCarousel";
 import RefineFrame from "../../components/RefineFrame/RefineFrame";
 import type { RefineStatus } from "../../components/RefineFrame/RefineFrame";
 import Grainient from "../../components/Grainient/Grainient";
+import StickerField from "../../components/StickerField/StickerField";
+import type { StickerZone } from "../../components/StickerField/StickerField";
 import devfestLogo from "../../assets/devfest-2026-logo.png";
 
 /* Speaker photos */
@@ -98,6 +100,15 @@ const SPEAKERS: SpeakerItem[] = [
 ];
 
 const SPEAKER_DURATION_SEC = 6;
+
+const STICKER_ZONES: StickerZone[] = [
+  { xPct: 8, yPct: 12 },
+  { xPct: 18, yPct: 11 },
+  { xPct: 82, yPct: 11 },
+  { xPct: 92, yPct: 12 },
+  { xPct: 10, yPct: 79 },
+  { xPct: 24, yPct: 79 },
+];
 
 const SPONSOR_LOGOS = [
   { src: sponsorSymph, alt: "Symph", title: "Symph" },
@@ -330,6 +341,14 @@ export default function Slide3() {
           />
         </motion.div>
       </div>
+
+      {/* Dynamic stickers in available empty corners */}
+      <StickerField
+        key={`stickers-${refreshKey}`}
+        zones={STICKER_ZONES}
+        count={3}
+        className="z-20"
+      />
     </div>
   );
 }
