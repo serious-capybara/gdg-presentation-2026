@@ -102,12 +102,12 @@ const SPEAKERS: SpeakerItem[] = [
 const SPEAKER_DURATION_SEC = 6;
 
 const STICKER_ZONES: StickerZone[] = [
+  { xPct: 51, yPct: 24 },
+  { xPct: 52, yPct: 79 },
   { xPct: 8, yPct: 12 },
-  { xPct: 18, yPct: 11 },
-  { xPct: 82, yPct: 11 },
   { xPct: 92, yPct: 12 },
-  { xPct: 10, yPct: 79 },
-  { xPct: 24, yPct: 79 },
+  { xPct: 19, yPct: 11 },
+  { xPct: 81, yPct: 11 },
 ];
 
 const SPONSOR_LOGOS = [

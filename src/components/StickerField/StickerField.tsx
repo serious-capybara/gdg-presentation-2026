@@ -86,7 +86,8 @@ function createInitialSlots(
   const usedAssets = new Set<number>();
 
   return Array.from({ length: safeCount }, (_, slotId) => {
-    const zoneIndex = pickZone(zones, usedZones);
+    const zoneIndex =
+      slotId < zones.length ? slotId : pickZone(zones, usedZones);
     const assetIndex = pickAsset(usedAssets);
     usedZones.add(zoneIndex);
     usedAssets.add(assetIndex);
@@ -197,9 +198,12 @@ export default function StickerField({
       }, waitBeforePeel);
     };
 
-    const runVisibilityCycle = (slotId: number, initialDelay: number) => {
+    const runVisibilityCycle = (
+      slotId: number,
+      initialDelay: number,
+      isFirstAppear = false,
+    ) => {
       schedule(() => {
-        // Pick a fresh unoccupied zone and sticker before popping in
         const allSlots = slotsRef.current;
         const usedZones = new Set(
           allSlots
@@ -213,7 +217,12 @@ export default function StickerField({
         );
         const prevSlot = allSlots.find((s) => s.slotId === slotId);
 
-        const nextZone = pickZone(zonesRef.current, usedZones);
+        const nextZone =
+          isFirstAppear &&
+          prevSlot &&
+          !usedZones.has(prevSlot.zoneIndex)
+            ? prevSlot.zoneIndex
+            : pickZone(zonesRef.current, usedZones);
         const nextAsset = pickAsset(usedAssets, prevSlot?.assetIndex);
 
         setSlots((prev) =>
@@ -246,13 +255,13 @@ export default function StickerField({
           );
 
           const hiddenDuration = randBetween(750, 1900);
-          runVisibilityCycle(slotId, hiddenDuration);
+          runVisibilityCycle(slotId, hiddenDuration, false);
         }, visibleDuration);
       }, initialDelay);
     };
 
     for (let slotId = 0; slotId < safeCount; slotId++) {
-      runVisibilityCycle(slotId, 120 + slotId * 220 + randBetween(0, 280));
+      runVisibilityCycle(slotId, 120 + slotId * 220 + randBetween(0, 280), true);
     }
 
     return () => {

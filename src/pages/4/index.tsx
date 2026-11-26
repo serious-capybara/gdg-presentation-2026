@@ -94,15 +94,16 @@ const PARTNER_CARDS: CardSwapItem[] = [
 const CARD_DELAY_MS = 3000;
 
 const STICKER_ZONES: StickerZone[] = [
+  { xPct: 50, yPct: 92 },
+  { xPct: 10, yPct: 38 },
+  { xPct: 90, yPct: 38 },
+  { xPct: 10, yPct: 64 },
+  { xPct: 90, yPct: 64 },
   { xPct: 9, yPct: 13 },
+  { xPct: 91, yPct: 13 },
   { xPct: 18, yPct: 11 },
   { xPct: 82, yPct: 11 },
-  { xPct: 91, yPct: 13 },
-  { xPct: 10, yPct: 38 },
-  { xPct: 10, yPct: 62 },
-  { xPct: 12, yPct: 84 },
-  { xPct: 90, yPct: 38 },
-  { xPct: 90, yPct: 62 },
+  { xPct: 36, yPct: 91 },
 ];
 
 export const title = "4 · Our Sponsor";
@@ -158,12 +159,12 @@ export default function Slide4() {
           </h1>
         </motion.div>
 
-        {/* Center stage: CardSwap sized to fill remaining space */}
-        <div className="pointer-events-auto relative w-full flex-1 min-h-0 flex items-center justify-center">
+        {/* Center stage: CardSwap sized to fill remaining space with bottom margin for stickers */}
+        <div className="pointer-events-auto relative w-full flex-1 min-h-0 flex items-center justify-center pb-[6cqh]">
           <CardSwap
             items={PARTNER_CARDS}
-            width={1120}
-            height={550}
+            width={1060}
+            height={490}
             cardDistance={0}
             verticalDistance={44}
             skewAmount={0}
@@ -179,11 +180,11 @@ export default function Slide4() {
         </div>
       </div>
 
-      {/* Dynamic stickers popping into empty flanks & corners */}
+      {/* Dynamic stickers popping into empty flanks, corners & bottom center */}
       <StickerField
         key={`stickers-${refreshKey}`}
         zones={STICKER_ZONES}
-        count={4}
+        count={5}
         className="z-20"
       />
     </div>
