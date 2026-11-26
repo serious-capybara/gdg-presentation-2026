@@ -9,10 +9,11 @@ import {
 import {
   AspectRatioIcon,
   FullscreenIcon,
-  WorkflowIcon,
+  SettingsIcon,
 } from "@coolicons/react/line";
-import { WorkflowModal } from "./WorkflowModal";
+import { SettingsModal } from "./SettingsModal";
 import { useWorkflow } from "./useWorkflow";
+import { useKeyboardNav } from "./useKeyboardNav";
 import type { AspectRatioMode, Slide, UsePresenterReturn } from "./types";
 
 interface PresenterControlsProps {
@@ -42,7 +43,7 @@ export function PresenterControls({
     isFirst,
     isLast,
   } = presenter;
-  const [workflowOpen, setWorkflowOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [aspectMenuOpen, setAspectMenuOpen] = useState(false);
   const navRef = useRef<HTMLElement | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(
@@ -52,6 +53,29 @@ export function PresenterControls({
   const workflow = useWorkflow({
     totalSlides: slides.length,
     goTo,
+  });
+
+  const handleJumpSlide = useCallback(
+    (index: number) => {
+      if (index < 0 || index >= slides.length) return;
+      workflow.stop();
+      goTo(index, true);
+    },
+    [slides.length, workflow, goTo],
+  );
+
+  const handleJumpWorkflow = useCallback(
+    (index: number) => {
+      workflow.switchWorkflowByIndex(index, true);
+    },
+    [workflow],
+  );
+
+  useKeyboardNav({
+    next,
+    prev,
+    onJumpSlide: handleJumpSlide,
+    onJumpWorkflow: handleJumpWorkflow,
   });
 
   // Sync with browser fullscreen state (e.g. when exited via Esc)
@@ -86,7 +110,7 @@ export function PresenterControls({
   const toggleFullscreen = useCallback(async () => {
     try {
       if (!document.fullscreenElement) {
-        setWorkflowOpen(false);
+        setSettingsOpen(false);
         setAspectMenuOpen(false);
         await document.documentElement.requestFullscreen();
         goTo(current, true);
@@ -101,7 +125,7 @@ export function PresenterControls({
   const handlePlayToggle = useCallback(async () => {
     if (!workflow.canPlay) return;
     if (!workflow.isPlaying && !document.fullscreenElement) {
-      setWorkflowOpen(false);
+      setSettingsOpen(false);
       setAspectMenuOpen(false);
       try {
         await document.documentElement.requestFullscreen();
@@ -112,7 +136,7 @@ export function PresenterControls({
     workflow.togglePlay();
   }, [workflow]);
 
-  // Hide controls in fullscreen; navigation stays active via keyboard
+  // Hide controls in fullscreen; navigation & shortcuts stay active via keyboard
   if (isFullscreen) {
     return null;
   }
@@ -120,7 +144,7 @@ export function PresenterControls({
   return (
     <>
       <nav ref={navRef} aria-label="Presentation controls" className={className}>
-        {/* Floating upward aspect-ratio menu (rendered outside the pill so the pill stays compact) */}
+        {/* Floating upward aspect-ratio menu */}
         {aspectMenuOpen && (
           <Glass
             role="menu"
@@ -158,16 +182,16 @@ export function PresenterControls({
 
           <Button
             variant={
-              workflowOpen || workflow.rules.length > 0 ? "filled" : "glass"
+              settingsOpen || workflow.rules.length > 0 ? "filled" : "glass"
             }
-            icon={<WorkflowIcon width={20} height={20} aria-hidden="true" />}
+            icon={<SettingsIcon width={20} height={20} aria-hidden="true" />}
             onClick={() => {
               setAspectMenuOpen(false);
-              setWorkflowOpen((v) => !v);
+              setSettingsOpen((v) => !v);
             }}
-            aria-pressed={workflowOpen}
-            aria-label="Open workflow automation"
-            title="Workflow automation"
+            aria-pressed={settingsOpen}
+            aria-label="Open presentation settings"
+            title="Settings & Automations"
             className="cursor-pointer"
           />
 
@@ -224,11 +248,17 @@ export function PresenterControls({
         </Glass>
       </nav>
 
-      <WorkflowModal
-        open={workflowOpen}
-        onClose={() => setWorkflowOpen(false)}
+      <SettingsModal
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
         slides={slides}
+        workflows={workflow.workflows}
+        activeWorkflowId={workflow.activeWorkflowId}
         rules={workflow.rules}
+        onAddWorkflow={workflow.addWorkflow}
+        onRenameWorkflow={workflow.renameWorkflow}
+        onRemoveWorkflow={workflow.removeWorkflow}
+        onSelectWorkflow={workflow.selectWorkflow}
         onAddRule={workflow.addRule}
         onUpdateRule={workflow.updateRule}
         onRemoveRule={workflow.removeRule}

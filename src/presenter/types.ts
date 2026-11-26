@@ -24,6 +24,16 @@ export interface WorkflowRule {
   repeat: number;
 }
 
+/** A named automation workflow preset containing an ordered list of rules. */
+export interface WorkflowPreset {
+  /** Unique workflow identifier. */
+  id: string;
+  /** Display name (e.g. "Automation 1"). */
+  name: string;
+  /** Rules executed in sequence when this workflow runs. */
+  rules: WorkflowRule[];
+}
+
 /** Supported presentation stage aspect ratios. */
 export type AspectRatioMode = "auto" | "16:9" | "4:3";
 

@@ -2,7 +2,6 @@ import type { ComponentType } from "react";
 import "glisse/styles.css";
 import {
   usePresenter,
-  useKeyboardNav,
   PresenterControls,
   SlideView,
 } from "./presenter";
@@ -51,7 +50,6 @@ const emptyCanvas = (
 
 export default function App() {
   const presenter = usePresenter({ total: slides.length });
-  useKeyboardNav(presenter.next, presenter.prev);
 
   return (
     <div className="presentation-canvas relative w-full h-screen flex flex-col overflow-hidden">
