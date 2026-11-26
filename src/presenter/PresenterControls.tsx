@@ -12,7 +12,9 @@ import {
   SettingsIcon,
 } from "@coolicons/react/line";
 import { SettingsModal } from "./SettingsModal";
+import { ExportModal } from "./ExportModal";
 import { useWorkflow } from "./useWorkflow";
+import { useVideoExport } from "./useVideoExport";
 import { useKeyboardNav } from "./useKeyboardNav";
 import type { AspectRatioMode, Slide, UsePresenterReturn } from "./types";
 
@@ -44,6 +46,7 @@ export function PresenterControls({
     isLast,
   } = presenter;
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
   const [aspectMenuOpen, setAspectMenuOpen] = useState(false);
   const navRef = useRef<HTMLElement | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(
@@ -53,6 +56,14 @@ export function PresenterControls({
   const workflow = useWorkflow({
     totalSlides: slides.length,
     goTo,
+  });
+
+  const videoExport = useVideoExport({
+    totalSlides: slides.length,
+    goTo,
+    stopWorkflow: workflow.stop,
+    aspectRatio,
+    setAspectRatio,
   });
 
   const handleJumpSlide = useCallback(
@@ -111,6 +122,7 @@ export function PresenterControls({
     try {
       if (!document.fullscreenElement) {
         setSettingsOpen(false);
+        setExportOpen(false);
         setAspectMenuOpen(false);
         await document.documentElement.requestFullscreen();
         goTo(current, true);
@@ -126,6 +138,7 @@ export function PresenterControls({
     if (!workflow.canPlay) return;
     if (!workflow.isPlaying && !document.fullscreenElement) {
       setSettingsOpen(false);
+      setExportOpen(false);
       setAspectMenuOpen(false);
       try {
         await document.documentElement.requestFullscreen();
@@ -136,8 +149,8 @@ export function PresenterControls({
     workflow.togglePlay();
   }, [workflow]);
 
-  // Hide controls in fullscreen; navigation & shortcuts stay active via keyboard
-  if (isFullscreen) {
+  // Hide all controls & overlays during recording or fullscreen so only clean slides are visible
+  if (videoExport.status === "recording" || isFullscreen) {
     return null;
   }
 
@@ -187,6 +200,7 @@ export function PresenterControls({
             icon={<SettingsIcon width={20} height={20} aria-hidden="true" />}
             onClick={() => {
               setAspectMenuOpen(false);
+              setExportOpen(false);
               setSettingsOpen((v) => !v);
             }}
             aria-pressed={settingsOpen}
@@ -251,6 +265,7 @@ export function PresenterControls({
       <SettingsModal
         open={settingsOpen}
         onClose={() => setSettingsOpen(false)}
+        onOpenExport={() => setExportOpen(true)}
         slides={slides}
         workflows={workflow.workflows}
         activeWorkflowId={workflow.activeWorkflowId}
@@ -262,6 +277,17 @@ export function PresenterControls({
         onAddRule={workflow.addRule}
         onUpdateRule={workflow.updateRule}
         onRemoveRule={workflow.removeRule}
+      />
+
+      <ExportModal
+        open={exportOpen}
+        onClose={() => setExportOpen(false)}
+        onOpenSettings={() => setSettingsOpen(true)}
+        workflows={workflow.workflows}
+        activeWorkflowId={workflow.activeWorkflowId}
+        currentAspectRatio={aspectRatio}
+        totalSlides={slides.length}
+        exportState={videoExport}
       />
     </>
   );

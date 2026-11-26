@@ -4,6 +4,7 @@ import {
   CheckboxCheckedIcon,
   CheckboxIcon,
   CloseIcon,
+  DownloadIcon,
   PlusIcon,
   TrashIcon,
 } from "@coolicons/react/line";
@@ -13,6 +14,7 @@ import type { Slide, WorkflowPreset, WorkflowRule } from "./types";
 interface SettingsModalProps {
   open: boolean;
   onClose: () => void;
+  onOpenExport: () => void;
   slides: Slide[];
   workflows: WorkflowPreset[];
   activeWorkflowId: string;
@@ -57,6 +59,7 @@ function formatSlideRange(indices: number[], slides: Slide[]): string {
 export function SettingsModal({
   open,
   onClose,
+  onOpenExport,
   slides,
   workflows,
   activeWorkflowId,
@@ -321,9 +324,17 @@ export function SettingsModal({
                   className="text-sm font-medium h-8"
                 />
               </div>
-              <span className="text-xs text-white/60 shrink-0">
-                {rules.length} {rules.length === 1 ? "step" : "steps"}
-              </span>
+              <Button
+                variant="glass"
+                icon={<DownloadIcon width={18} height={18} aria-hidden="true" />}
+                onClick={() => {
+                  onClose();
+                  onOpenExport();
+                }}
+                aria-label="Export automation to MP4"
+                title="Export to MP4"
+                className="cursor-pointer shrink-0"
+              />
             </div>
 
             <div className="flex-1 min-h-0 overflow-y-auto flex flex-col gap-2.5 pr-1">
