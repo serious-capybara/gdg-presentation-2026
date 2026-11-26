@@ -14,6 +14,9 @@ import speakerYaKyaw from "../../assets/speaker/ya-kyaw.png";
 import speakerRegalado from "../../assets/speaker/regalado.png";
 import speakerDeGuzman from "../../assets/speaker/de-guzman.png";
 import speakerMonserrat from "../../assets/speaker/monserrat.png";
+import speakerRobin from "../../assets/speaker/mark-robin.png";
+import speakerJames from "../../assets/speaker/dorrel-james.png"
+
 
 /* Sponsor logos */
 import sponsorSymph from "../../assets/sponsor/symph.png";
@@ -75,6 +78,22 @@ const SPEAKERS: SpeakerItem[] = [
     topic:
       "The Harness Has the Hands - Building deterministic agents beyond the prompt",
     colors: ["#070b14", "#2b0c0a", "#99241b", "#EA4335", "#ff8a80"],
+  },
+  {
+    image: speakerRobin,
+    alt: "Mark Robin",
+    name: "Mark Robin",
+    position: ["Comminity Manager at GDG Cebu"],
+    topic: "From Assist to Act: Building in the Agentic Era",
+    colors: ["#070b14", "#261a05", "#8a5c00", "#F4B400", "#ffe082"],
+  },
+  {
+    image: speakerJames,
+    alt: "Dorrel james",
+    name: "Dorrel James",
+    position: ["Founder & Product Engineer at DorellWorks"],
+    topic: "Beyond the Human Interface: WebMCP and the Future of Human–AI Collaboration",
+    colors: ["#070b14", "#0c1d3d", "#14499e", "#1A73E8", "#7cb5ff"],
   },
 ];
 
