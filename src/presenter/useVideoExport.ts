@@ -106,14 +106,25 @@ async function pickWebCodecsConfig(
     muxerCodec: "avc" | "vp9";
     codec: string;
   }[] = [
+    // Constrained Baseline / Baseline profiles never emit B-frames
+    { muxerCodec: "avc", codec: "avc1.42e03e" },
+    { muxerCodec: "avc", codec: "avc1.42003e" },
+    { muxerCodec: "avc", codec: "avc1.42e03c" },
+    { muxerCodec: "avc", codec: "avc1.42003c" },
+    { muxerCodec: "avc", codec: "avc1.42e033" },
+    { muxerCodec: "avc", codec: "avc1.420033" },
+    { muxerCodec: "avc", codec: "avc1.42e02a" },
+    { muxerCodec: "avc", codec: "avc1.42002a" },
+    { muxerCodec: "avc", codec: "avc1.42e028" },
+    { muxerCodec: "avc", codec: "avc1.420028" },
+    { muxerCodec: "avc", codec: "avc1.4d003e" },
+    { muxerCodec: "avc", codec: "avc1.4d003c" },
+    { muxerCodec: "avc", codec: "avc1.4d0033" },
+    { muxerCodec: "avc", codec: "avc1.4d002a" },
     { muxerCodec: "avc", codec: "avc1.64003e" },
     { muxerCodec: "avc", codec: "avc1.64003c" },
-    { muxerCodec: "avc", codec: "avc1.4d003c" },
     { muxerCodec: "avc", codec: "avc1.640033" },
-    { muxerCodec: "avc", codec: "avc1.4d0033" },
     { muxerCodec: "avc", codec: "avc1.64002a" },
-    { muxerCodec: "avc", codec: "avc1.4d002a" },
-    { muxerCodec: "avc", codec: "avc1.420028" },
     { muxerCodec: "vp9", codec: "vp09.00.61.08" },
     { muxerCodec: "vp9", codec: "vp09.00.60.08" },
     { muxerCodec: "vp9", codec: "vp09.00.51.08" },
@@ -128,7 +139,7 @@ async function pickWebCodecsConfig(
       height,
       bitrate,
       framerate: 60,
-      latencyMode: "quality",
+      latencyMode: "realtime",
       ...(cand.muxerCodec === "avc" ? { avc: { format: "avc" as const } } : {}),
     };
     try {
@@ -405,6 +416,7 @@ export function useVideoExport({
           }
 
           let chunkCount = 0;
+          let lastMuxedTimestamp = -1;
           let muxError: Error | null = null;
           const target = new ArrayBufferTarget();
           const muxer = new Muxer({
@@ -444,10 +456,20 @@ export function useVideoExport({
                         }
                       : undefined;
 
-                muxer.addVideoChunk(chunk, {
-                  ...(meta ?? {}),
-                  ...(decoderConfig ? { decoderConfig } : {}),
-                });
+                const safeTimestamp =
+                  lastMuxedTimestamp < 0
+                    ? Math.max(0, chunk.timestamp)
+                    : Math.max(lastMuxedTimestamp + 1, chunk.timestamp);
+                lastMuxedTimestamp = safeTimestamp;
+
+                muxer.addVideoChunk(
+                  chunk,
+                  {
+                    ...(meta ?? {}),
+                    ...(decoderConfig ? { decoderConfig } : {}),
+                  },
+                  safeTimestamp,
+                );
                 chunkCount += 1;
               } catch (err) {
                 if (!muxError) {
