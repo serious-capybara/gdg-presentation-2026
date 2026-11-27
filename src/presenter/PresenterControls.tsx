@@ -273,7 +273,9 @@ export function PresenterControls({
         onSelectWorkflow={workflow.selectWorkflow}
         onAddRule={workflow.addRule}
         onUpdateRule={workflow.updateRule}
+        onMoveRule={workflow.moveRule}
         onRemoveRule={workflow.removeRule}
+        onImportWorkflows={workflow.importWorkflows}
       />
 
       <ExportModal
