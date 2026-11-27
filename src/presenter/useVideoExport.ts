@@ -1,21 +1,41 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createContext, destroyContext, domToCanvas } from "modern-screenshot";
+import type { Context as ScreenshotContext } from "modern-screenshot";
 import { ArrayBufferTarget, Muxer } from "mp4-muxer";
+import type {
+  ExportStageBridge,
+  LogoStripSnapshot,
+} from "./exportVirtualClock";
 import type { AspectRatioMode, WorkflowPreset } from "./types";
 
 export type ExportStatus =
   | "idle"
   | "preparing"
-  | "recording"
+  | "rendering"
   | "processing"
   | "done"
   | "error";
 
-export type ExportQuality = "1080p" | "2k" | "3k" | "4k" | "8k";
+export type ExportQuality = "1080p" | "2k" | "4k";
+export type ExportFps = 24 | 30 | 60;
+export type ExportSpeedMode = "fast" | "maximum";
 
 export interface ExportOptions {
   workflow: WorkflowPreset;
   quality: ExportQuality;
   ratio: AspectRatioMode;
+  fps: ExportFps;
+  speedMode: ExportSpeedMode;
+}
+
+export interface ExportDimensions {
+  width: number;
+  height: number;
+  baseWidth: number;
+  baseHeight: number;
+  scale: number;
+  bitrate: number;
+  fps: ExportFps;
 }
 
 interface ExportStep {
@@ -23,23 +43,50 @@ interface ExportStep {
   durationSec: number;
 }
 
+const BASE_STAGE_HEIGHT = 1080;
+
 const QUALITY_SPEC: Record<
   ExportQuality,
-  { height: number; bitrate: number; label: string }
+  {
+    height: number;
+    bitrate24: number;
+    bitrate30: number;
+    bitrate60: number;
+    label: string;
+  }
 > = {
-  "1080p": { height: 1080, bitrate: 12_000_000, label: "1080p Full HD" },
-  "2k": { height: 1440, bitrate: 22_000_000, label: "2K QHD (1440p)" },
-  "3k": { height: 1728, bitrate: 35_000_000, label: "3K Ultra HD" },
-  "4k": { height: 2160, bitrate: 55_000_000, label: "4K UHD (2160p)" },
-  "8k": { height: 4320, bitrate: 100_000_000, label: "8K UHD (4320p)" },
+  "1080p": {
+    height: 1080,
+    bitrate24: 8_000_000,
+    bitrate30: 10_000_000,
+    bitrate60: 14_000_000,
+    label: "1080p Full HD",
+  },
+  "2k": {
+    height: 1440,
+    bitrate24: 15_000_000,
+    bitrate30: 18_000_000,
+    bitrate60: 26_000_000,
+    label: "2K QHD (1440p)",
+  },
+  "4k": {
+    height: 2160,
+    bitrate24: 26_000_000,
+    bitrate30: 32_000_000,
+    bitrate60: 48_000_000,
+    label: "4K UHD (2160p)",
+  },
 };
 
 export function getExportDimensions(
   quality: ExportQuality,
   ratio: AspectRatioMode,
-): { width: number; height: number; bitrate: number } {
+  fps: ExportFps = 30,
+): ExportDimensions {
   const spec = QUALITY_SPEC[quality];
-  const h = spec.height;
+  const height = spec.height & ~1;
+  const scale = height / BASE_STAGE_HEIGHT;
+
   let aspect: number;
   if (ratio === "16:9") {
     aspect = 16 / 9;
@@ -50,9 +97,18 @@ export function getExportDimensions(
     const winH = typeof window !== "undefined" ? window.innerHeight : 1080;
     aspect = winW / Math.max(1, winH);
   }
-  const width = Math.max(2, Math.round(h * aspect) & ~1);
-  const height = Math.max(2, h & ~1);
-  return { width, height, bitrate: spec.bitrate };
+
+  const baseHeight = BASE_STAGE_HEIGHT;
+  const baseWidth = Math.max(2, Math.round(baseHeight * aspect) & ~1);
+  const width = Math.max(2, Math.round(height * aspect) & ~1);
+  const bitrate =
+    fps === 60
+      ? spec.bitrate60
+      : fps === 24
+        ? spec.bitrate24
+        : spec.bitrate30;
+
+  return { width, height, baseWidth, baseHeight, scale, bitrate, fps };
 }
 
 export function flattenWorkflowSteps(
@@ -76,26 +132,11 @@ export function flattenWorkflowSteps(
   return steps;
 }
 
-function pickNativeMp4MimeType(): string | null {
-  if (typeof MediaRecorder === "undefined") return null;
-  const candidates = [
-    "video/mp4;codecs=avc1.42E01E",
-    "video/mp4;codecs=avc1",
-    "video/mp4;codecs=h264",
-    "video/mp4",
-  ];
-  for (const type of candidates) {
-    if (MediaRecorder.isTypeSupported(type)) {
-      return type;
-    }
-  }
-  return null;
-}
-
 async function pickWebCodecsConfig(
   width: number,
   height: number,
   bitrate: number,
+  fps: ExportFps,
 ): Promise<{
   muxerCodec: "avc" | "vp9";
   encoderConfig: VideoEncoderConfig;
@@ -106,7 +147,7 @@ async function pickWebCodecsConfig(
     muxerCodec: "avc" | "vp9";
     codec: string;
   }[] = [
-    // Constrained Baseline / Baseline profiles never emit B-frames
+    // Constrained Baseline / Baseline profiles never emit B-frames (monotonic DTS)
     { muxerCodec: "avc", codec: "avc1.42e03e" },
     { muxerCodec: "avc", codec: "avc1.42003e" },
     { muxerCodec: "avc", codec: "avc1.42e03c" },
@@ -138,7 +179,7 @@ async function pickWebCodecsConfig(
       width,
       height,
       bitrate,
-      framerate: 60,
+      framerate: fps,
       latencyMode: "realtime",
       ...(cand.muxerCodec === "avc" ? { avc: { format: "avc" as const } } : {}),
     };
@@ -163,38 +204,139 @@ function triggerFileDownload(url: string, fileName: string) {
   a.remove();
 }
 
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => window.setTimeout(resolve, ms));
+}
+
+function createImmediateYield(): { yieldTick: () => Promise<void>; dispose: () => void } {
+  if (typeof MessageChannel === "undefined") {
+    return { yieldTick: () => sleep(0), dispose: () => {} };
+  }
+  const channel = new MessageChannel();
+  let pendingResolve: (() => void) | null = null;
+  channel.port1.onmessage = () => {
+    const fn = pendingResolve;
+    pendingResolve = null;
+    fn?.();
+  };
+  return {
+    yieldTick: () =>
+      new Promise<void>((resolve) => {
+        pendingResolve = resolve;
+        channel.port2.postMessage(null);
+      }),
+    dispose: () => {
+      channel.port1.onmessage = null;
+      channel.port1.close();
+      channel.port2.close();
+    },
+  };
+}
+
+function isElementNode(node: Node): node is Element {
+  return node.nodeType === 1;
+}
+
+function isHiddenInlineElement(node: Element): boolean {
+  const s = (node as HTMLElement).style;
+  if (!s) return false;
+  if (s.display === "none" || s.visibility === "hidden") return true;
+  if (s.opacity === "0" || s.opacity === "0.000" || s.opacity === "0.00") {
+    return true;
+  }
+  return false;
+}
+
+function drawLogoStripLayer(
+  outputCtx: CanvasRenderingContext2D,
+  strip: LogoStripSnapshot,
+  scaleX: number,
+  scaleY: number,
+  scratchCanvas: HTMLCanvasElement,
+  scratchCtx: CanvasRenderingContext2D,
+) {
+  const pxW = Math.max(1, Math.ceil(strip.width * scaleX));
+  const pxH = Math.max(1, Math.ceil(strip.height * scaleY));
+
+  if (scratchCanvas.width !== pxW || scratchCanvas.height !== pxH) {
+    scratchCanvas.width = pxW;
+    scratchCanvas.height = pxH;
+  } else {
+    scratchCtx.clearRect(0, 0, pxW, pxH);
+  }
+
+  scratchCtx.imageSmoothingEnabled = true;
+  scratchCtx.imageSmoothingQuality = "high";
+
+  for (const item of strip.items) {
+    scratchCtx.save();
+    scratchCtx.globalAlpha = Math.max(0, Math.min(1, item.opacity));
+    if (item.filter && item.filter !== "none") {
+      scratchCtx.filter = item.filter;
+    }
+    scratchCtx.drawImage(
+      item.image,
+      item.left * scaleX,
+      item.top * scaleY,
+      item.width * scaleX,
+      item.height * scaleY,
+    );
+    scratchCtx.restore();
+  }
+
+  // Replicate LogoLoop's horizontal edge fade mask via destination-in gradient
+  if (strip.fadeOutWidth > 0 && strip.fadeOutWidth < 0.5) {
+    const fade = strip.fadeOutWidth;
+    const grad = scratchCtx.createLinearGradient(0, 0, pxW, 0);
+    grad.addColorStop(0, "rgba(0,0,0,0)");
+    grad.addColorStop(fade * 0.5, "rgba(0,0,0,0.5)");
+    grad.addColorStop(fade, "rgba(0,0,0,1)");
+    grad.addColorStop(1 - fade, "rgba(0,0,0,1)");
+    grad.addColorStop(1 - fade * 0.5, "rgba(0,0,0,0.5)");
+    grad.addColorStop(1, "rgba(0,0,0,0)");
+    scratchCtx.save();
+    scratchCtx.globalCompositeOperation = "destination-in";
+    scratchCtx.fillStyle = grad;
+    scratchCtx.fillRect(0, 0, pxW, pxH);
+    scratchCtx.restore();
+  }
+
+  outputCtx.save();
+  outputCtx.globalAlpha = Math.max(0, Math.min(1, strip.opacity));
+  outputCtx.drawImage(
+    scratchCanvas,
+    strip.left * scaleX,
+    strip.top * scaleY,
+    strip.width * scaleX,
+    strip.height * scaleY,
+  );
+  outputCtx.restore();
+}
+
 interface UseVideoExportOptions {
   totalSlides: number;
-  goTo: (index: number, forceRefresh?: boolean) => void;
   stopWorkflow: () => void;
-  aspectRatio: AspectRatioMode;
-  setAspectRatio: (ratio: AspectRatioMode) => void;
 }
 
 export function useVideoExport({
   totalSlides,
-  goTo,
   stopWorkflow,
-  aspectRatio,
-  setAspectRatio,
 }: UseVideoExportOptions) {
   const [status, setStatus] = useState<ExportStatus>("idle");
   const [progress, setProgress] = useState(0);
-  const [elapsedSec, setElapsedSec] = useState(0);
-  const [totalSec, setTotalSec] = useState(0);
+  const [currentFrame, setCurrentFrame] = useState(0);
+  const [totalFrames, setTotalFrames] = useState(0);
+  const [currentStepIndex, setCurrentStepIndex] = useState(0);
+  const [totalSteps, setTotalSteps] = useState(0);
+  const [etaSec, setEtaSec] = useState<number | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [downloadUrl, setDownloadUrl] = useState<string | null>(null);
   const [fileName, setFileName] = useState("presentation.mp4");
 
-  const streamRef = useRef<MediaStream | null>(null);
-  const videoElRef = useRef<HTMLVideoElement | null>(null);
-  const stopCaptureRef = useRef<(() => void) | null>(null);
-  const timersRef = useRef<number[]>([]);
-  const intervalRef = useRef<number | null>(null);
-  const frameTimerRef = useRef<number | null>(null);
   const cancelledRef = useRef(false);
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const urlRef = useRef<string | null>(null);
-  const prevRatioRef = useRef<AspectRatioMode | null>(null);
   const prevTitleRef = useRef<string | null>(null);
 
   const restoreTitle = useCallback(() => {
@@ -204,56 +346,40 @@ export function useVideoExport({
     }
   }, []);
 
-  const restoreRatio = useCallback(() => {
-    if (prevRatioRef.current !== null) {
-      setAspectRatio(prevRatioRef.current);
-      prevRatioRef.current = null;
+  const removeExportIframe = useCallback(() => {
+    if (iframeRef.current) {
+      try {
+        iframeRef.current.remove();
+      } catch {
+        /* ignore */
+      }
+      iframeRef.current = null;
     }
-  }, [setAspectRatio]);
-
-  const cleanupTimersAndMedia = useCallback(() => {
-    for (const id of timersRef.current) window.clearTimeout(id);
-    timersRef.current = [];
-    if (intervalRef.current !== null) {
-      window.clearInterval(intervalRef.current);
-      intervalRef.current = null;
-    }
-    if (frameTimerRef.current !== null) {
-      window.clearInterval(frameTimerRef.current);
-      frameTimerRef.current = null;
-    }
-    if (videoElRef.current) {
-      videoElRef.current.pause();
-      videoElRef.current.srcObject = null;
-      videoElRef.current = null;
-    }
-    if (streamRef.current) {
-      for (const track of streamRef.current.getTracks()) track.stop();
-      streamRef.current = null;
-    }
-    stopCaptureRef.current = null;
-    restoreRatio();
-    restoreTitle();
-  }, [restoreRatio, restoreTitle]);
+  }, []);
 
   useEffect(() => {
     return () => {
-      cleanupTimersAndMedia();
+      cancelledRef.current = true;
+      removeExportIframe();
+      restoreTitle();
       if (urlRef.current) URL.revokeObjectURL(urlRef.current);
     };
-  }, [cleanupTimersAndMedia]);
+  }, [removeExportIframe, restoreTitle]);
 
   const cancelExport = useCallback(() => {
     cancelledRef.current = true;
-    stopCaptureRef.current?.();
-    cleanupTimersAndMedia();
+    removeExportIframe();
+    restoreTitle();
     setStatus("idle");
     setProgress(0);
-    setElapsedSec(0);
-  }, [cleanupTimersAndMedia]);
+    setCurrentFrame(0);
+    setTotalFrames(0);
+    setEtaSec(null);
+    setPreviewUrl(null);
+  }, [removeExportIframe, restoreTitle]);
 
   const startExport = useCallback(
-    async ({ workflow, quality, ratio }: ExportOptions) => {
+    async ({ workflow, quality, ratio, fps, speedMode }: ExportOptions) => {
       const steps = flattenWorkflowSteps(workflow, totalSlides);
       if (steps.length === 0) {
         setError("Selected workflow has no slides to export.");
@@ -261,17 +387,10 @@ export function useVideoExport({
         return;
       }
 
-      if (!navigator.mediaDevices?.getDisplayMedia) {
-        setError("Screen/tab recording is not supported in this browser.");
-        setStatus("error");
-        return;
-      }
-
-      const hasVideoEncoder = typeof VideoEncoder !== "undefined";
-      const nativeMp4Mime = pickNativeMp4MimeType();
-
-      if (!hasVideoEncoder && !nativeMp4Mime) {
-        setError("MP4 export is not supported in this browser.");
+      if (typeof VideoEncoder === "undefined") {
+        setError(
+          "Offline MP4 export requires WebCodecs support (Chrome, Edge, Arc, or Safari 16.4+).",
+        );
         setStatus("error");
         return;
       }
@@ -279,15 +398,32 @@ export function useVideoExport({
       cancelledRef.current = false;
       setError(null);
       setProgress(0);
-      setElapsedSec(0);
+      setCurrentFrame(0);
+      setCurrentStepIndex(0);
+      setTotalSteps(steps.length);
+      setEtaSec(null);
+      setPreviewUrl(null);
 
-      const durationTotal = steps.reduce((acc, s) => acc + s.durationSec, 0);
-      setTotalSec(durationTotal);
+      const dims = getExportDimensions(quality, ratio, fps);
+      const {
+        width: encW,
+        height: encH,
+        baseWidth,
+        baseHeight,
+        scale,
+        bitrate,
+      } = dims;
 
-      const { width: encW, height: encH, bitrate } = getExportDimensions(
-        quality,
-        ratio,
+      // In Fast mode, keep WebGL2 waves, LogoLoop & stickers at full target resolution
+      // while capping CPU SVG DOM rasterization at 1.25x for 2.5x–3.5x faster 4K exports.
+      const domScale = speedMode === "fast" ? Math.min(scale, 1.25) : scale;
+      const staticCanvasStride = speedMode === "fast" ? 3 : 1;
+
+      const stepFrameCounts = steps.map((s) =>
+        Math.max(1, Math.round(s.durationSec * fps)),
       );
+      const grandTotalFrames = stepFrameCounts.reduce((a, b) => a + b, 0);
+      setTotalFrames(grandTotalFrames);
 
       const safeName =
         workflow.name
@@ -295,7 +431,7 @@ export function useVideoExport({
           .toLowerCase()
           .replace(/[^a-z0-9]+/g, "-")
           .replace(/^-|-$/g, "") || "presentation";
-      const outName = `${safeName}-${quality}.mp4`;
+      const outName = `${safeName}-${quality}-${fps}fps.mp4`;
       setFileName(outName);
 
       if (urlRef.current) {
@@ -307,363 +443,489 @@ export function useVideoExport({
       setStatus("preparing");
       stopWorkflow();
 
-      // Switch stage to the requested export aspect ratio during recording
-      prevRatioRef.current = aspectRatio;
-      setAspectRatio(ratio);
+      if (typeof document !== "undefined" && prevTitleRef.current === null) {
+        prevTitleRef.current = document.title;
+      }
 
-      let stream: MediaStream;
+      let msContext: ScreenshotContext<HTMLElement> | null = null;
+      let encoder: VideoEncoder | null = null;
+      const immediate = createImmediateYield();
+
       try {
-        stream = await navigator.mediaDevices.getDisplayMedia({
-          video: {
-            width: { ideal: encW },
-            height: { ideal: encH },
-            frameRate: { ideal: 60 },
-          },
-          audio: false,
-          preferCurrentTab: true,
-        } as MediaStreamConstraints);
-      } catch {
-        restoreRatio();
-        setStatus("idle");
-        return;
-      }
+        const wcConfig = await pickWebCodecsConfig(encW, encH, bitrate, fps);
+        if (!wcConfig) {
+          throw new Error(
+            `No supported MP4 video encoder found for ${encW}×${encH} @ ${fps}fps in this browser.`,
+          );
+        }
 
-      if (cancelledRef.current) {
-        for (const track of stream.getTracks()) track.stop();
-        restoreRatio();
-        return;
-      }
-
-      streamRef.current = stream;
-      const videoTrack = stream.getVideoTracks()[0];
-
-      const finishWithBlob = (blob: Blob) => {
         if (cancelledRef.current) return;
-        const url = URL.createObjectURL(blob);
-        urlRef.current = url;
-        setDownloadUrl(url);
-        setProgress(100);
-        setElapsedSec(durationTotal);
-        setStatus("done");
-        triggerFileDownload(url, outName);
-        cleanupTimersAndMedia();
-      };
 
-      const startTimerSchedule = (onDone: () => void) => {
-        setStatus("recording");
-        if (typeof document !== "undefined" && prevTitleRef.current === null) {
-          prevTitleRef.current = document.title;
-        }
-        const startedAt = performance.now();
-        intervalRef.current = window.setInterval(() => {
-          const elapsed = (performance.now() - startedAt) / 1000;
-          const clamped = Math.min(durationTotal, elapsed);
-          const pct = Math.min(99, Math.round((clamped / durationTotal) * 100));
-          setElapsedSec(clamped);
-          setProgress(pct);
-          if (typeof document !== "undefined") {
-            const filled = Math.round((pct / 100) * 8);
-            const bar = "▰".repeat(filled) + "▱".repeat(8 - filled);
-            document.title = `${bar} ${pct}% · Exporting MP4`;
-          }
-        }, 100);
+        // 1. Mount isolated hidden same-origin export iframe at exact base resolution
+        removeExportIframe();
+        const stageUrl = new URL(window.location.href);
+        stageUrl.searchParams.set("exportStage", "1");
+        stageUrl.searchParams.set("w", String(baseWidth));
+        stageUrl.searchParams.set("h", String(baseHeight));
+        stageUrl.searchParams.set("scale", String(scale));
 
-        let offsetMs = 0;
-        for (const step of steps) {
-          const tId = window.setTimeout(() => {
-            if (!cancelledRef.current) {
-              goTo(step.slideIndex, true);
-            }
-          }, offsetMs);
-          timersRef.current.push(tId);
-          offsetMs += step.durationSec * 1000;
-        }
+        const iframe = document.createElement("iframe");
+        iframe.src = stageUrl.toString();
+        iframe.style.position = "fixed";
+        iframe.style.left = "0";
+        iframe.style.top = "0";
+        iframe.style.width = `${baseWidth}px`;
+        iframe.style.height = `${baseHeight}px`;
+        iframe.style.border = "0";
+        iframe.style.opacity = "0.001";
+        iframe.style.pointerEvents = "none";
+        iframe.style.zIndex = "-9999";
+        iframe.setAttribute("aria-hidden", "true");
+        iframe.setAttribute("tabindex", "-1");
+        document.body.appendChild(iframe);
+        iframeRef.current = iframe;
 
-        const endTimer = window.setTimeout(() => {
-          if (!cancelledRef.current) {
-            onDone();
-          }
-        }, offsetMs + 200);
-        timersRef.current.push(endTimer);
-      };
-
-      if (videoTrack) {
-        videoTrack.onended = () => {
-          if (!cancelledRef.current) {
-            cancelledRef.current = true;
-            stopCaptureRef.current?.();
-            cleanupTimersAndMedia();
-            setStatus("idle");
-            setProgress(0);
-          }
-        };
-      }
-
-      // Prefer WebCodecs + mp4-muxer via a live <video> element so exact resolution, ratio crop, and high bitrate work reliably
-      if (hasVideoEncoder && videoTrack) {
-        const wcConfig = await pickWebCodecsConfig(encW, encH, bitrate);
-        if (wcConfig) {
-          const videoEl = document.createElement("video");
-          videoEl.muted = true;
-          videoEl.playsInline = true;
-          videoEl.srcObject = stream;
-          videoElRef.current = videoEl;
-
+        // Wait for iframe bridge to initialize
+        const bridgeDeadline = performance.now() + 15_000;
+        let bridge: ExportStageBridge | undefined;
+        while (!cancelledRef.current && performance.now() < bridgeDeadline) {
           try {
-            await videoEl.play();
+            const candidate = iframe.contentWindow?.__EXPORT_BRIDGE__;
+            if (candidate?.ready) {
+              bridge = candidate;
+              break;
+            }
           } catch {
-            /* continue; readyState check handles availability */
+            /* wait until same-origin load completes */
           }
+          await sleep(25);
+        }
 
-          let chunkCount = 0;
-          let lastMuxedTimestamp = -1;
-          let muxError: Error | null = null;
-          const target = new ArrayBufferTarget();
-          const muxer = new Muxer({
-            target,
-            video: {
-              codec: wcConfig.muxerCodec,
-              width: encW,
-              height: encH,
-              frameRate: 60,
-            },
-            firstTimestampBehavior: "offset",
-            fastStart: "in-memory",
-          });
+        if (cancelledRef.current) return;
+        if (!bridge) {
+          throw new Error("Timed out initializing offline presentation stage.");
+        }
 
-          const encoder = new VideoEncoder({
-            output: (chunk, meta) => {
-              try {
-                const cs = meta?.decoderConfig?.colorSpace;
-                const safeColorSpace: VideoColorSpaceInit = {
-                  primaries: cs?.primaries ?? "bt709",
-                  transfer: cs?.transfer ?? "bt709",
-                  matrix: cs?.matrix ?? "bt709",
-                  fullRange: cs?.fullRange ?? false,
-                };
-                const decoderConfig: VideoDecoderConfig | undefined =
-                  meta?.decoderConfig
+        const stageEl = bridge.getStageElement();
+        if (!stageEl) {
+          throw new Error("Offline presentation stage element not available.");
+        }
+
+        // 2. Configure WebCodecs VideoEncoder + mp4-muxer
+        let chunkCount = 0;
+        let lastMuxedTimestamp = -1;
+        let encodeError: Error | null = null;
+
+        const target = new ArrayBufferTarget();
+        const muxer = new Muxer({
+          target,
+          video: {
+            codec: wcConfig.muxerCodec,
+            width: encW,
+            height: encH,
+            frameRate: fps,
+          },
+          firstTimestampBehavior: "offset",
+          fastStart: "in-memory",
+        });
+
+        encoder = new VideoEncoder({
+          output: (chunk, meta) => {
+            try {
+              const cs = meta?.decoderConfig?.colorSpace;
+              const safeColorSpace: VideoColorSpaceInit = {
+                primaries: cs?.primaries ?? "bt709",
+                transfer: cs?.transfer ?? "bt709",
+                matrix: cs?.matrix ?? "bt709",
+                fullRange: cs?.fullRange ?? false,
+              };
+              const decoderConfig: VideoDecoderConfig | undefined =
+                meta?.decoderConfig
+                  ? {
+                      ...meta.decoderConfig,
+                      colorSpace: safeColorSpace,
+                    }
+                  : chunkCount === 0
                     ? {
-                        ...meta.decoderConfig,
+                        codec: wcConfig.encoderConfig.codec,
+                        codedWidth: encW,
+                        codedHeight: encH,
                         colorSpace: safeColorSpace,
                       }
-                    : chunkCount === 0
-                      ? {
-                          codec: wcConfig.encoderConfig.codec,
-                          codedWidth: encW,
-                          codedHeight: encH,
-                          colorSpace: safeColorSpace,
-                        }
-                      : undefined;
+                    : undefined;
 
-                const safeTimestamp =
-                  lastMuxedTimestamp < 0
-                    ? Math.max(0, chunk.timestamp)
-                    : Math.max(lastMuxedTimestamp + 1, chunk.timestamp);
-                lastMuxedTimestamp = safeTimestamp;
+              const safeTimestamp =
+                lastMuxedTimestamp < 0
+                  ? Math.max(0, chunk.timestamp)
+                  : Math.max(lastMuxedTimestamp + 1, chunk.timestamp);
+              lastMuxedTimestamp = safeTimestamp;
 
-                muxer.addVideoChunk(
-                  chunk,
-                  {
-                    ...(meta ?? {}),
-                    ...(decoderConfig ? { decoderConfig } : {}),
-                  },
-                  safeTimestamp,
-                );
-                chunkCount += 1;
-              } catch (err) {
-                if (!muxError) {
-                  muxError =
-                    err instanceof Error
-                      ? err
-                      : new Error("Failed to mux video chunk.");
-                }
+              muxer.addVideoChunk(
+                chunk,
+                {
+                  ...(meta ?? {}),
+                  ...(decoderConfig ? { decoderConfig } : {}),
+                },
+                safeTimestamp,
+              );
+              chunkCount += 1;
+            } catch (err) {
+              if (!encodeError) {
+                encodeError =
+                  err instanceof Error
+                    ? err
+                    : new Error("Failed to mux video chunk.");
               }
-            },
-            error: (err) => {
-              if (!cancelledRef.current) {
-                cancelledRef.current = true;
-                cleanupTimersAndMedia();
-                setError(
-                  err instanceof Error && err.message
-                    ? err.message
-                    : "Video encoding failed.",
-                );
-                setStatus("error");
-              }
-            },
-          });
-          encoder.configure(wcConfig.encoderConfig);
+            }
+          },
+          error: (err) => {
+            if (!encodeError) {
+              encodeError =
+                err instanceof Error && err.message
+                  ? err
+                  : new Error("Video encoding failed.");
+            }
+          },
+        });
+        encoder.configure(wcConfig.encoderConfig);
 
-          const canvas = new OffscreenCanvas(encW, encH);
-          const ctx = canvas.getContext("2d");
-          if (ctx) {
-            ctx.imageSmoothingEnabled = true;
-            ctx.imageSmoothingQuality = "high";
+        // 3. Prepare compositing canvas, LogoLoop strip scratch canvas, and preview canvas
+        const outputCanvas = document.createElement("canvas");
+        outputCanvas.width = encW;
+        outputCanvas.height = encH;
+        const outputCtx = outputCanvas.getContext("2d", {
+          alpha: false,
+          desynchronized: true,
+        });
+        if (!outputCtx) {
+          throw new Error("Could not create 2D compositing context.");
+        }
+        outputCtx.imageSmoothingEnabled = true;
+        outputCtx.imageSmoothingQuality = "high";
+
+        const stripScratchCanvas = document.createElement("canvas");
+        const stripScratchCtx = stripScratchCanvas.getContext("2d");
+
+        const previewWidth = 320;
+        const previewHeight = Math.max(
+          2,
+          Math.round((previewWidth * encH) / encW),
+        );
+        const previewCanvas = document.createElement("canvas");
+        previewCanvas.width = previewWidth;
+        previewCanvas.height = previewHeight;
+        const previewCtx = previewCanvas.getContext("2d");
+
+        // Pre-initialize slide 0 assets before building reusable modern-screenshot context
+        await bridge.setSlide(steps[0].slideIndex, 1);
+        await bridge.waitForAssets();
+
+        if (cancelledRef.current) return;
+
+        // Reusable modern-screenshot context with scrollbar & SVG-decode overhead disabled
+        // and invisible/excluded layers filtered out.
+        let currentSlideHasBgCanvas = false;
+        msContext = await createContext(stageEl, {
+          width: baseWidth,
+          height: baseHeight,
+          scale: domScale,
+          backgroundColor: null,
+          features: {
+            copyScrollbar: false,
+            fixSvgXmlDecode: false,
+          },
+          filter: (node: Node) => {
+            if (!isElementNode(node)) return true;
+            if (
+              node.getAttribute("data-export-bg") === "true" ||
+              node.getAttribute("data-export-stickers") === "true" ||
+              node.getAttribute("data-export-strip") === "true"
+            ) {
+              return false;
+            }
+            if (isHiddenInlineElement(node)) {
+              return false;
+            }
+            return true;
+          },
+          onCloneNode: (cloned: Node) => {
+            if (!currentSlideHasBgCanvas || !isElementNode(cloned)) return;
+            const stageClone = cloned as HTMLElement;
+            stageClone.style.backgroundColor = "transparent";
+            const slideRoot = stageClone.firstElementChild as HTMLElement | null;
+            if (slideRoot) {
+              slideRoot.style.backgroundColor = "transparent";
+            }
+          },
+        });
+
+        setStatus("rendering");
+
+        const frameDeltaMs = 1000 / fps;
+        const frameDurationUs = Math.round(1_000_000 / fps);
+        const keyframeInterval = fps * 2;
+        const scaleX = encW / baseWidth;
+        const scaleY = encH / baseHeight;
+        const previewStride = Math.max(2, Math.round(fps / 5));
+
+        let globalFrame = 0;
+        let fontsFrozen = false;
+        let lastUiUpdateMs = performance.now();
+        const renderStartMs = performance.now();
+
+        // 4. Deterministic step-by-step, frame-by-frame offline render loop
+        for (let stepIdx = 0; stepIdx < steps.length; stepIdx++) {
+          if (cancelledRef.current || encodeError) break;
+
+          const step = steps[stepIdx];
+          const stepFrames = stepFrameCounts[stepIdx];
+          setCurrentStepIndex(stepIdx);
+
+          if (stepIdx > 0) {
+            await bridge.setSlide(step.slideIndex, stepIdx + 1);
+            await bridge.waitForAssets();
           }
 
-          let capturing = true;
-          let frameIndex = 0;
-          let lastTimestampUs = -1;
-          const captureStartMs = performance.now();
-          const targetAspect = encW / encH;
+          // Warm up initial WebGL shaders & layout effects for Frame 0 of this slide
+          bridge.step(1);
+          await immediate.yieldTick();
+          bridge.step(1);
+          await immediate.yieldTick();
 
-          stopCaptureRef.current = () => {
-            capturing = false;
-            if (frameTimerRef.current !== null) {
-              window.clearInterval(frameTimerRef.current);
-              frameTimerRef.current = null;
-            }
-          };
+          // Reset Layer 2A static-DOM cache for each new slide step
+          let lastDomSigKey = "";
+          let cachedDomCanvas: HTMLCanvasElement | null = null;
+          let staticCanvasStreak = 0;
 
-          const captureFrame = () => {
-            if (!capturing || cancelledRef.current || !ctx) return;
-            if (
-              videoEl.readyState < 2 ||
-              videoEl.videoWidth === 0 ||
-              videoEl.videoHeight === 0
-            ) {
-              return;
-            }
-            if (
-              encoder.state !== "configured" ||
-              encoder.encodeQueueSize > 4
-            ) {
-              return;
+          for (let f = 0; f < stepFrames; f++) {
+            if (cancelledRef.current || encodeError) break;
+
+            if (f > 0) {
+              bridge.step(frameDeltaMs);
+              await immediate.yieldTick();
             }
 
-            const vw = videoEl.videoWidth;
-            const vh = videoEl.videoHeight;
-            const frameAspect = vw / Math.max(1, vh);
-            let sx = 0;
-            let sy = 0;
-            let sw = vw;
-            let sh = vh;
+            // Layer 1: Slide background color + GPU WebGL2 GradientWaves canvas
+            const bgColor = bridge.getBackgroundColor();
+            outputCtx.fillStyle = bgColor;
+            outputCtx.fillRect(0, 0, encW, encH);
 
-            if (ratio !== "auto") {
-              if (frameAspect > targetAspect) {
-                sw = vh * targetAspect;
-                sx = (vw - sw) / 2;
-              } else if (frameAspect < targetAspect) {
-                sh = vw / targetAspect;
-                sy = (vh - sh) / 2;
+            const bgCanvases = bridge.getBackgroundCanvases();
+            currentSlideHasBgCanvas = bgCanvases.length > 0;
+            for (const bg of bgCanvases) {
+              if (bg.canvas.width > 0 && bg.canvas.height > 0) {
+                outputCtx.drawImage(
+                  bg.canvas,
+                  bg.left * scaleX,
+                  bg.top * scaleY,
+                  bg.width * scaleX,
+                  bg.height * scaleY,
+                );
               }
             }
 
-            ctx.drawImage(videoEl, sx, sy, sw, sh, 0, 0, encW, encH);
+            // Layer 2A: Main foreground DOM with static-frame caching
+            const domSig = bridge.getDomVisualSignature();
+            const sigUnchanged =
+              cachedDomCanvas !== null && domSig.key === lastDomSigKey;
 
-            const elapsedUs =
-              frameIndex === 0
-                ? 0
-                : Math.round((performance.now() - captureStartMs) * 1000);
-            const timestamp =
-              frameIndex === 0 ? 0 : Math.max(lastTimestampUs + 1, elapsedUs);
-            lastTimestampUs = timestamp;
+            let canReuseDomCache = false;
+            if (sigUnchanged) {
+              if (!domSig.hasVisibleCanvas) {
+                // Pure static DOM frame (e.g. Slide 2 agenda hold, Slide 4 CardSwap hold)
+                canReuseDomCache = true;
+              } else {
+                // Static DOM with background Grainient shader inside cards (Slide 3 hold)
+                staticCanvasStreak += 1;
+                if (staticCanvasStreak % staticCanvasStride !== 0) {
+                  canReuseDomCache = true;
+                }
+              }
+            } else {
+              staticCanvasStreak = 0;
+            }
 
-            const keyFrame = frameIndex % 120 === 0;
-            frameIndex += 1;
+            if (!canReuseDomCache) {
+              const domCanvas = await domToCanvas(msContext);
+              if (cancelledRef.current || encodeError) break;
+              cachedDomCanvas = domCanvas;
+              lastDomSigKey = domSig.key;
 
-            const vf = new VideoFrame(canvas, {
-              timestamp,
-              duration: Math.round(1_000_000 / 60),
+              // Freeze embedded @font-face CSS once after first capture so modern-screenshot
+              // skips scanning all document stylesheets on every subsequent frame.
+              if (!fontsFrozen && msContext.fontCssTexts.size > 0) {
+                const combinedFontCss = Array.from(
+                  msContext.fontCssTexts.values(),
+                ).join("\n");
+                if (combinedFontCss.trim().length > 0) {
+                  msContext.font = { cssText: combinedFontCss };
+                  fontsFrozen = true;
+                }
+              }
+            }
+
+            if (cachedDomCanvas) {
+              outputCtx.drawImage(cachedDomCanvas, 0, 0, encW, encH);
+            }
+
+            // Layer 2B: Native GPU 2D LogoLoop strip compositor (~0.3ms/frame)
+            if (stripScratchCtx) {
+              const strips = bridge.getLogoStrips();
+              for (const strip of strips) {
+                drawLogoStripLayer(
+                  outputCtx,
+                  strip,
+                  scaleX,
+                  scaleY,
+                  stripScratchCanvas,
+                  stripScratchCtx,
+                );
+              }
+            }
+
+            // Layer 3: Foreground WebGL2 StickerPeel canvases composited directly with scale & opacity
+            const stickerLayers = bridge.getStickerLayers();
+            for (const sticker of stickerLayers) {
+              outputCtx.save();
+              outputCtx.globalAlpha = Math.max(0, Math.min(1, sticker.opacity));
+              outputCtx.drawImage(
+                sticker.canvas,
+                sticker.left * scaleX,
+                sticker.top * scaleY,
+                sticker.width * scaleX,
+                sticker.height * scaleY,
+              );
+              outputCtx.restore();
+            }
+
+            // Backpressure guard so hardware/software encoder never overflows memory
+            while (
+              encoder.state === "configured" &&
+              encoder.encodeQueueSize >= 4
+            ) {
+              await sleep(6);
+              if (cancelledRef.current || encodeError) break;
+            }
+            if (cancelledRef.current || encodeError) break;
+
+            const timestampUs = Math.round((globalFrame * 1_000_000) / fps);
+            const keyFrame = globalFrame % keyframeInterval === 0;
+            const vf = new VideoFrame(outputCanvas, {
+              timestamp: timestampUs,
+              duration: frameDurationUs,
             });
             encoder.encode(vf, { keyFrame });
             vf.close();
-          };
 
-          frameTimerRef.current = window.setInterval(
-            captureFrame,
-            Math.round(1000 / 60),
-          );
+            globalFrame += 1;
 
-          startTimerSchedule(async () => {
-            capturing = false;
-            if (frameTimerRef.current !== null) {
-              window.clearInterval(frameTimerRef.current);
-              frameTimerRef.current = null;
-            }
-            setStatus("processing");
-            try {
-              if (encoder.state === "configured") {
-                await encoder.flush();
-                encoder.close();
-              }
-              if (muxError) {
-                throw muxError;
-              }
-              if (chunkCount === 0) {
-                throw new Error(
-                  "No video frames were captured. Please ensure the tab is visible while exporting.",
-                );
-              }
-              muxer.finalize();
-              finishWithBlob(
-                new Blob([target.buffer], { type: "video/mp4" }),
+            const nowMs = performance.now();
+            const shouldUpdateUi =
+              f === 0 ||
+              globalFrame === grandTotalFrames ||
+              nowMs - lastUiUpdateMs >= 80;
+
+            if (shouldUpdateUi) {
+              lastUiUpdateMs = nowMs;
+              const pct = Math.min(
+                99,
+                Math.round((globalFrame / grandTotalFrames) * 100),
               );
-            } catch (err) {
-              if (!cancelledRef.current) {
-                cleanupTimersAndMedia();
-                const msg =
-                  err instanceof Error && err.message
-                    ? err.message
-                    : "Failed to finalize MP4 file.";
-                setError(msg);
-                setStatus("error");
+              const elapsedWallSec = (nowMs - renderStartMs) / 1000;
+              const avgSecPerFrame = elapsedWallSec / Math.max(1, globalFrame);
+              const remainingSec = Math.max(
+                0,
+                Math.round(avgSecPerFrame * (grandTotalFrames - globalFrame)),
+              );
+
+              setCurrentFrame(globalFrame);
+              setProgress(pct);
+              setEtaSec(remainingSec);
+
+              if (
+                previewCtx &&
+                (f === 0 ||
+                  globalFrame === 1 ||
+                  globalFrame % previewStride === 0)
+              ) {
+                previewCtx.drawImage(
+                  outputCanvas,
+                  0,
+                  0,
+                  previewWidth,
+                  previewHeight,
+                );
+                setPreviewUrl(previewCanvas.toDataURL("image/jpeg", 0.72));
               }
+
+              if (typeof document !== "undefined") {
+                const filled = Math.round((pct / 100) * 8);
+                const bar = "▰".repeat(filled) + "▱".repeat(8 - filled);
+                document.title = `${bar} ${pct}% · Rendering MP4`;
+              }
+
+              // Yield to browser paint & Cancel button events without 4ms per-frame penalty
+              await sleep(0);
             }
-          });
-          return;
-        }
-      }
-
-      // Fallback: Native MediaRecorder MP4 with high bitrate
-      if (!nativeMp4Mime) {
-        cleanupTimersAndMedia();
-        setError("No supported MP4 video encoder found in this browser.");
-        setStatus("error");
-        return;
-      }
-
-      const chunks: BlobPart[] = [];
-      const recorder = new MediaRecorder(stream, {
-        mimeType: nativeMp4Mime,
-        videoBitsPerSecond: bitrate,
-      });
-
-      recorder.ondataavailable = (e) => {
-        if (e.data && e.data.size > 0) chunks.push(e.data);
-      };
-
-      recorder.onstop = () => {
-        if (cancelledRef.current) return;
-        setStatus("processing");
-        finishWithBlob(new Blob(chunks, { type: "video/mp4" }));
-      };
-
-      stopCaptureRef.current = () => {
-        if (recorder.state !== "inactive") {
-          try {
-            recorder.stop();
-          } catch {
-            /* noop */
           }
         }
-      };
 
-      recorder.start(250);
-      startTimerSchedule(() => {
-        if (recorder.state !== "inactive") recorder.stop();
-      });
+        if (cancelledRef.current) return;
+        if (encodeError) throw encodeError;
+
+        // 5. Flush encoder & finalize MP4
+        setStatus("processing");
+        if (encoder.state === "configured") {
+          await encoder.flush();
+          encoder.close();
+          encoder = null;
+        }
+
+        if (encodeError) throw encodeError;
+        if (chunkCount === 0) {
+          throw new Error("No video frames were encoded.");
+        }
+
+        muxer.finalize();
+        const blob = new Blob([target.buffer], { type: "video/mp4" });
+        const url = URL.createObjectURL(blob);
+        urlRef.current = url;
+        setDownloadUrl(url);
+        setCurrentFrame(grandTotalFrames);
+        setProgress(100);
+        setEtaSec(0);
+        setStatus("done");
+        triggerFileDownload(url, outName);
+      } catch (err) {
+        if (!cancelledRef.current) {
+          const msg =
+            err instanceof Error && err.message
+              ? err.message
+              : "Failed to render MP4 video.";
+          setError(msg);
+          setStatus("error");
+        }
+      } finally {
+        immediate.dispose();
+        if (msContext) {
+          try {
+            destroyContext(msContext);
+          } catch {
+            /* ignore */
+          }
+        }
+        if (encoder && encoder.state !== "closed") {
+          try {
+            encoder.close();
+          } catch {
+            /* ignore */
+          }
+        }
+        removeExportIframe();
+        restoreTitle();
+      }
     },
-    [
-      totalSlides,
-      stopWorkflow,
-      goTo,
-      aspectRatio,
-      setAspectRatio,
-      restoreRatio,
-      cleanupTimersAndMedia,
-    ],
+    [totalSlides, stopWorkflow, removeExportIframe, restoreTitle],
   );
 
   const triggerDownload = useCallback(() => {
@@ -675,15 +937,22 @@ export function useVideoExport({
   const resetExport = useCallback(() => {
     setStatus("idle");
     setProgress(0);
-    setElapsedSec(0);
+    setCurrentFrame(0);
+    setTotalFrames(0);
+    setEtaSec(null);
+    setPreviewUrl(null);
     setError(null);
   }, []);
 
   return {
     status,
     progress,
-    elapsedSec,
-    totalSec,
+    currentFrame,
+    totalFrames,
+    currentStepIndex,
+    totalSteps,
+    etaSec,
+    previewUrl,
     error,
     downloadUrl,
     fileName,

@@ -1,36 +1,10 @@
-import type { ComponentType } from "react";
 import "glisse/styles.css";
 import {
   usePresenter,
   PresenterControls,
   SlideView,
 } from "./presenter";
-import type { Slide } from "./presenter";
-
-interface PageModule {
-  default: ComponentType;
-  title?: string;
-  defaultDuration?: number;
-}
-
-// Auto-discover slides from src/pages/<n>/index.tsx or src/pages/<n>.tsx
-const pageModules = import.meta.glob<PageModule>(
-  ["./pages/*/index.tsx", "./pages/*.tsx"],
-  { eager: true },
-);
-
-const slides: Slide[] = Object.entries(pageModules)
-  .sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }))
-  .map(([path, mod], index) => {
-    const Component = mod.default;
-    const folderMatch = path.match(/\/pages\/([^/]+?)(?:\/index)?\.tsx$/);
-    return {
-      id: folderMatch?.[1] ?? String(index + 1),
-      title: mod.title ?? folderMatch?.[1] ?? String(index + 1),
-      defaultDuration: mod.defaultDuration,
-      content: <Component />,
-    };
-  });
+import { slides } from "./presenter/slides";
 
 const emptyCanvas = (
   <main className="flex flex-col items-center justify-center w-full h-full px-8 sm:px-16 md:px-24 select-none">

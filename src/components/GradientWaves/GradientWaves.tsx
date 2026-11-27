@@ -775,6 +775,7 @@ export default function GradientWaves({
   return (
     <div
       ref={containerRef}
+      data-export-bg="true"
       className={[ROOT, className].filter(Boolean).join(" ")}
       style={style}
     />

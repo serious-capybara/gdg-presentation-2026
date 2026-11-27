@@ -60,10 +60,7 @@ export function PresenterControls({
 
   const videoExport = useVideoExport({
     totalSlides: slides.length,
-    goTo,
     stopWorkflow: workflow.stop,
-    aspectRatio,
-    setAspectRatio,
   });
 
   const handleJumpSlide = useCallback(
@@ -149,8 +146,8 @@ export function PresenterControls({
     workflow.togglePlay();
   }, [workflow]);
 
-  // Hide all controls & overlays during recording or fullscreen so only clean slides are visible
-  if (videoExport.status === "recording" || isFullscreen) {
+  // Hide controls & overlays during fullscreen so only clean slides are visible
+  if (isFullscreen) {
     return null;
   }
 

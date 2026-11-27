@@ -1549,6 +1549,8 @@ export const LogoLoop = memo(
     return (
       <div
         ref={rootRef}
+        data-export-strip="true"
+        data-export-fade={fadeOut ? String(fadeOutWidth) : "0"}
         className={rootClassName}
         style={containerStyle as CSSProperties}
         role="region"

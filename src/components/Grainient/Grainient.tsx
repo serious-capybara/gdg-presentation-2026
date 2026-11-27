@@ -751,7 +751,12 @@ export default function Grainient({
       style={style}
       {...rest}
     >
-      <canvas ref={canvasRef} className="grainient-canvas" aria-hidden="true" />
+      <canvas
+        ref={canvasRef}
+        data-export-opaque="true"
+        className="grainient-canvas"
+        aria-hidden="true"
+      />
     </div>
   );
 }

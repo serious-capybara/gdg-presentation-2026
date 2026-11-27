@@ -3,8 +3,10 @@ import { Button, Glass } from "glisse";
 import { CloseIcon, DownloadIcon, SettingsIcon } from "@coolicons/react/line";
 import { flattenWorkflowSteps, getExportDimensions } from "./useVideoExport";
 import type {
+  ExportFps,
   ExportOptions,
   ExportQuality,
+  ExportSpeedMode,
   ExportStatus,
 } from "./useVideoExport";
 import type { AspectRatioMode, WorkflowPreset } from "./types";
@@ -20,8 +22,12 @@ interface ExportModalProps {
   exportState: {
     status: ExportStatus;
     progress: number;
-    elapsedSec: number;
-    totalSec: number;
+    currentFrame: number;
+    totalFrames: number;
+    currentStepIndex: number;
+    totalSteps: number;
+    etaSec: number | null;
+    previewUrl: string | null;
     error: string | null;
     downloadUrl: string | null;
     fileName: string;
@@ -35,9 +41,18 @@ interface ExportModalProps {
 const QUALITY_OPTIONS: { value: ExportQuality; label: string }[] = [
   { value: "1080p", label: "1080p" },
   { value: "2k", label: "2K" },
-  { value: "3k", label: "3K" },
   { value: "4k", label: "4K" },
-  { value: "8k", label: "8K" },
+];
+
+const FPS_OPTIONS: { value: ExportFps; label: string }[] = [
+  { value: 24, label: "24 fps" },
+  { value: 30, label: "30 fps" },
+  { value: 60, label: "60 fps" },
+];
+
+const SPEED_OPTIONS: { value: ExportSpeedMode; label: string }[] = [
+  { value: "fast", label: "Fast" },
+  { value: "maximum", label: "Maximum" },
 ];
 
 const RATIO_OPTIONS: { value: AspectRatioMode; label: string }[] = [
@@ -45,6 +60,14 @@ const RATIO_OPTIONS: { value: AspectRatioMode; label: string }[] = [
   { value: "16:9", label: "16:9" },
   { value: "4:3", label: "4:3" },
 ];
+
+function formatEta(seconds: number | null): string {
+  if (seconds === null) return "";
+  if (seconds < 60) return `~${seconds}s left`;
+  const mins = Math.floor(seconds / 60);
+  const rem = seconds % 60;
+  return `~${mins}m ${rem}s left`;
+}
 
 export function ExportModal({
   open,
@@ -61,6 +84,8 @@ export function ExportModal({
   );
   const [selectedId, setSelectedId] = useState<string>(activeWorkflowId);
   const [quality, setQuality] = useState<ExportQuality>("1080p");
+  const [fps, setFps] = useState<ExportFps>(30);
+  const [speedMode, setSpeedMode] = useState<ExportSpeedMode>("fast");
   const [ratio, setRatio] = useState<AspectRatioMode>(currentAspectRatio);
 
   const selectedWorkflow =
@@ -69,28 +94,37 @@ export function ExportModal({
     readyWorkflows[0] ??
     null;
 
+  const isBusy =
+    exportState.status === "preparing" ||
+    exportState.status === "rendering" ||
+    exportState.status === "processing";
+
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && exportState.status !== "recording") {
+      if (e.key === "Escape" && !isBusy) {
         onClose();
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open, onClose, exportState.status]);
+  }, [open, onClose, isBusy]);
 
-  // Hide modal while recording so it doesn't cover the recorded slides
-  if (!open || exportState.status === "recording") return null;
+  if (!open) return null;
 
-  const isBusy =
-    exportState.status === "preparing" || exportState.status === "processing";
-
-  const dims = getExportDimensions(quality, ratio);
+  const dims = getExportDimensions(quality, ratio, fps);
+  const selectedSteps = selectedWorkflow
+    ? flattenWorkflowSteps(selectedWorkflow, totalSlides)
+    : [];
+  const selectedTotalSec = selectedSteps.reduce(
+    (acc, s) => acc + s.durationSec,
+    0,
+  );
+  const estFrames = Math.round(selectedTotalSec * fps);
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-6 bg-black/30 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center p-6 bg-black/35 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
       aria-label="Export workflow to MP4 video"
@@ -99,7 +133,7 @@ export function ExportModal({
       }}
     >
       <Glass
-        className="w-[620px] max-w-[92vw] rounded-3xl p-6 flex flex-col gap-5 overflow-hidden shadow-[0_24px_64px_rgba(0,0,0,0.5)]"
+        className="w-[640px] max-w-[92vw] rounded-3xl p-6 flex flex-col gap-5 overflow-hidden shadow-[0_24px_64px_rgba(0,0,0,0.5)]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -109,7 +143,8 @@ export function ExportModal({
               Export MP4 Video
             </h2>
             <p className="text-xs text-white/65 mt-0.5">
-              Choose a workflow, output resolution, and aspect ratio to export.
+              Renders presentation slides directly frame-by-frame — no screen
+              recording, tabs, or bookmarks captured.
             </p>
           </div>
           <Button
@@ -152,7 +187,7 @@ export function ExportModal({
               <span className="text-xs font-medium text-white/70">
                 Choose Workflow
               </span>
-              <div className="flex flex-col gap-2 max-h-[160px] overflow-y-auto pr-1">
+              <div className="flex flex-col gap-2 max-h-[130px] overflow-y-auto pr-1">
                 {readyWorkflows.map((wf) => {
                   const steps = flattenWorkflowSteps(wf, totalSlides);
                   const totalSec = steps.reduce(
@@ -172,7 +207,7 @@ export function ExportModal({
                           exportState.resetExport();
                         }
                       }}
-                      className={`w-full text-left rounded-2xl px-4 py-2.5 border transition-colors flex items-center justify-between gap-3 cursor-pointer ${
+                      className={`w-full text-left rounded-2xl px-4 py-2.5 border transition-colors flex items-center justify-between gap-3 cursor-pointer disabled:opacity-60 ${
                         isSelected
                           ? "border-white/40 bg-white/15"
                           : "border-white/10 bg-white/5 hover:bg-white/10"
@@ -200,74 +235,137 @@ export function ExportModal({
               </div>
             </div>
 
-            {/* Quality & Aspect Ratio selectors */}
+            {/* Resolution, Frame Rate, Render Speed & Aspect Ratio */}
             <div className="flex flex-col gap-3">
-              <div className="flex flex-col gap-2">
-                <span className="text-xs font-medium text-white/70">
-                  Quality
-                </span>
-                <div className="grid grid-cols-5 gap-1.5">
-                  {QUALITY_OPTIONS.map((opt) => (
-                    <Button
-                      key={opt.value}
-                      variant={quality === opt.value ? "filled" : "glass"}
-                      disabled={isBusy}
-                      onClick={() => setQuality(opt.value)}
-                      className="cursor-pointer text-xs font-semibold"
-                    >
-                      {opt.label}
-                    </Button>
-                  ))}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="flex flex-col gap-2">
+                  <span className="text-xs font-medium text-white/70">
+                    Resolution
+                  </span>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {QUALITY_OPTIONS.map((opt) => (
+                      <Button
+                        key={opt.value}
+                        variant={quality === opt.value ? "filled" : "glass"}
+                        disabled={isBusy}
+                        onClick={() => setQuality(opt.value)}
+                        className="cursor-pointer text-xs font-semibold"
+                      >
+                        {opt.label}
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="flex flex-col gap-2">
+                  <span className="text-xs font-medium text-white/70">
+                    Frame Rate
+                  </span>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {FPS_OPTIONS.map((opt) => (
+                      <Button
+                        key={opt.value}
+                        variant={fps === opt.value ? "filled" : "glass"}
+                        disabled={isBusy}
+                        onClick={() => setFps(opt.value)}
+                        className="cursor-pointer text-xs font-semibold"
+                      >
+                        {opt.label}
+                      </Button>
+                    ))}
+                  </div>
                 </div>
               </div>
 
-              <div className="flex flex-col gap-2">
-                <span className="text-xs font-medium text-white/70">
-                  Aspect Ratio
-                </span>
-                <div className="grid grid-cols-3 gap-1.5">
-                  {RATIO_OPTIONS.map((opt) => (
-                    <Button
-                      key={opt.value}
-                      variant={ratio === opt.value ? "filled" : "glass"}
-                      disabled={isBusy}
-                      onClick={() => setRatio(opt.value)}
-                      className="cursor-pointer text-xs font-semibold"
-                    >
-                      {opt.label}
-                    </Button>
-                  ))}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="flex flex-col gap-2">
+                  <span className="text-xs font-medium text-white/70">
+                    Aspect Ratio
+                  </span>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {RATIO_OPTIONS.map((opt) => (
+                      <Button
+                        key={opt.value}
+                        variant={ratio === opt.value ? "filled" : "glass"}
+                        disabled={isBusy}
+                        onClick={() => setRatio(opt.value)}
+                        className="cursor-pointer text-xs font-semibold"
+                      >
+                        {opt.label}
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="flex flex-col gap-2">
+                  <span className="text-xs font-medium text-white/70">
+                    Render Speed
+                  </span>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {SPEED_OPTIONS.map((opt) => (
+                      <Button
+                        key={opt.value}
+                        variant={speedMode === opt.value ? "filled" : "glass"}
+                        disabled={isBusy}
+                        onClick={() => setSpeedMode(opt.value)}
+                        className="cursor-pointer text-xs font-semibold"
+                      >
+                        {opt.label}
+                      </Button>
+                    ))}
+                  </div>
                 </div>
               </div>
             </div>
 
             <p className="text-[11px] text-white/55 font-mono -mt-2">
-              Output: {dims.width} × {dims.height} MP4 @ 60fps ·{" "}
-              {(dims.bitrate / 1_000_000).toFixed(0)} Mbps
+              Output: {dims.width} × {dims.height} MP4 @ {fps}fps ·{" "}
+              {(dims.bitrate / 1_000_000).toFixed(0)} Mbps · {estFrames} frames
+              {speedMode === "fast" ? " · Fast Turbo" : " · Pixel-Exact"}
             </p>
 
-            {/* Live Progress Bar */}
-            {(exportState.status === "preparing" ||
-              exportState.status === "processing" ||
-              exportState.status === "done") && (
-              <div className="flex flex-col gap-2 rounded-2xl p-3.5 border border-white/10 bg-white/5">
-                <div className="flex items-center justify-between text-xs text-white/80">
-                  <span>
-                    {exportState.status === "preparing"
-                      ? "Select this browser tab to start recording…"
-                      : exportState.status === "processing"
-                        ? "Encoding & finalizing MP4…"
-                        : `Exported ${exportState.fileName}`}
-                  </span>
-                  <span className="font-mono font-semibold">
-                    {exportState.progress}%
-                  </span>
-                </div>
-                <div className="w-full h-2 rounded-full bg-white/15 overflow-hidden">
-                  <div
-                    className="h-full rounded-full bg-white transition-all duration-150"
-                    style={{ width: `${exportState.progress}%` }}
-                  />
+            {/* Live Offline Rendering Progress + Preview */}
+            {(isBusy || exportState.status === "done") && (
+              <div className="flex flex-col gap-3 rounded-2xl p-3.5 border border-white/10 bg-white/5">
+                <div className="flex items-center gap-3.5">
+                  {exportState.previewUrl && (
+                    <img
+                      src={exportState.previewUrl}
+                      alt="Rendered slide frame preview"
+                      className="w-28 aspect-video rounded-xl object-cover border border-white/15 bg-[#060a14] shrink-0"
+                    />
+                  )}
+                  <div className="flex-1 min-w-0 flex flex-col gap-1.5">
+                    <div className="flex items-center justify-between gap-2 text-xs text-white/85">
+                      <span className="truncate font-medium">
+                        {exportState.status === "preparing"
+                          ? "Initializing offline stage…"
+                          : exportState.status === "rendering"
+                            ? `Slide ${exportState.currentStepIndex + 1}/${exportState.totalSteps} · Frame ${exportState.currentFrame}/${exportState.totalFrames}`
+                            : exportState.status === "processing"
+                              ? "Finalizing MP4 file…"
+                              : `Exported ${exportState.fileName}`}
+                      </span>
+                      <span className="font-mono font-semibold shrink-0">
+                        {exportState.progress}%
+                      </span>
+                    </div>
+
+                    <div className="w-full h-2 rounded-full bg-white/15 overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-white transition-all duration-150"
+                        style={{ width: `${exportState.progress}%` }}
+                      />
+                    </div>
+
+                    {exportState.status === "rendering" &&
+                      exportState.etaSec !== null && (
+                        <span className="text-[11px] text-white/55 font-mono">
+                          {formatEta(exportState.etaSec)} · Locked {fps}fps
+                          offline render
+                        </span>
+                      )}
+                  </div>
                 </div>
               </div>
             )}
@@ -278,6 +376,16 @@ export function ExportModal({
 
             {/* Action buttons */}
             <div className="flex items-center justify-end gap-2.5 pt-1">
+              {isBusy && (
+                <Button
+                  variant="glass"
+                  onClick={exportState.cancelExport}
+                  className="cursor-pointer"
+                >
+                  Cancel Export
+                </Button>
+              )}
+
               {exportState.status === "done" && exportState.downloadUrl && (
                 <Button
                   variant="glass"
@@ -303,14 +411,18 @@ export function ExportModal({
                       workflow: selectedWorkflow,
                       quality,
                       ratio,
+                      fps,
+                      speedMode,
                     });
                   }
                 }}
                 className="cursor-pointer"
               >
-                {exportState.status === "done"
-                  ? "Export Again"
-                  : "Export & Download MP4"}
+                {isBusy
+                  ? "Rendering…"
+                  : exportState.status === "done"
+                    ? "Export Again"
+                    : "Export & Download MP4"}
               </Button>
             </div>
           </>

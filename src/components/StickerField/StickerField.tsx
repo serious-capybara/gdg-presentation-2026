@@ -279,6 +279,7 @@ export default function StickerField({
   return (
     <div
       ref={containerRef}
+      data-export-stickers="true"
       className={`pointer-events-none absolute inset-0 overflow-hidden ${className}`}
       aria-hidden="true"
     >
