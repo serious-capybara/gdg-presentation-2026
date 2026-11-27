@@ -964,7 +964,8 @@ export default function StickerPeel({
         resizePending = false;
         applyLayout();
       }
-      if (!visible || document.hidden || !canvas) return;
+      if (!visible || document.hidden || !canvas || !gl || gl.isContextLost())
+        return;
       const s = settingsRef.current;
       const dt = last ? clamp((now - last) / 1000, 0.001, 1 / 30) : 1 / 60;
       last = now;
@@ -1267,19 +1268,26 @@ export default function StickerPeel({
       hit.removeEventListener("pointerdown", onHitDown);
       hit.removeEventListener("pointerup", onHitUp);
       hit.removeEventListener("pointercancel", onHitUp);
-      gl.deleteTexture(texture);
-      targets.forEach((target) => {
-        gl.deleteTexture(target.texture);
-        gl.deleteFramebuffer(target.buffer);
-      });
-      gl.deleteProgram(post.program);
-      gl.deleteBuffer(vertexBuffer);
-      gl.deleteBuffer(indexBuffer);
-      gl.deleteVertexArray(vao);
-      gl.deleteProgram(program.program);
-      if (!canvas.isConnected) {
-        gl.getExtension("WEBGL_lose_context")?.loseContext();
+      if (!gl.isContextLost()) {
+        gl.deleteTexture(texture);
+        targets.forEach((target) => {
+          gl.deleteTexture(target.texture);
+          gl.deleteFramebuffer(target.buffer);
+        });
+        gl.deleteProgram(post.program);
+        gl.deleteBuffer(vertexBuffer);
+        gl.deleteBuffer(indexBuffer);
+        gl.deleteVertexArray(vao);
+        gl.deleteProgram(program.program);
       }
+      // React runs effect cleanups before detaching DOM nodes, so check
+      // connectivity on the next macrotask to release real unmounts cleanly
+      // without breaking React StrictMode's synchronous dev remount.
+      window.setTimeout(() => {
+        if (!canvas.isConnected && !gl.isContextLost()) {
+          gl.getExtension("WEBGL_lose_context")?.loseContext();
+        }
+      }, 0);
     };
   }, []);
 

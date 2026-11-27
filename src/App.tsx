@@ -42,10 +42,7 @@ export default function App() {
 
       {/* Desktop / laptop presentation */}
       <div className="hidden md:flex flex-1 min-h-0 w-full h-full flex-col">
-        <div
-          className="relative flex-1 min-h-0 w-full h-full"
-          data-glisse-backdrop=""
-        >
+        <div className="relative flex-1 min-h-0 w-full h-full">
           <SlideView
             slides={slides}
             current={presenter.current}

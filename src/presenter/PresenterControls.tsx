@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { Button, Glass } from "glisse";
 import {
   CaretLeftIcon,
@@ -15,7 +15,7 @@ import { SettingsModal } from "./SettingsModal";
 import { ExportModal } from "./ExportModal";
 import { useWorkflow } from "./useWorkflow";
 import { useVideoExport } from "./useVideoExport";
-import { useKeyboardNav } from "./useKeyboardNav";
+import { useKeyboardNav, type ResolvedStickyTarget } from "./useKeyboardNav";
 import type { AspectRatioMode, Slide, UsePresenterReturn } from "./types";
 
 interface PresenterControlsProps {
@@ -79,11 +79,40 @@ export function PresenterControls({
     [workflow],
   );
 
+  const slideStickyTargets = useMemo<ResolvedStickyTarget[]>(() => {
+    const out: ResolvedStickyTarget[] = [];
+    for (const binding of workflow.stickyBindings.slides) {
+      const idx = slides.findIndex(
+        (slide, i) => (slide.id ?? String(i)) === binding.targetId,
+      );
+      if (idx >= 0) {
+        out.push({ code: binding.code, index: idx });
+      }
+    }
+    return out;
+  }, [slides, workflow.stickyBindings.slides]);
+
+  const workflowStickyTargets = useMemo<ResolvedStickyTarget[]>(() => {
+    const out: ResolvedStickyTarget[] = [];
+    for (const binding of workflow.stickyBindings.workflows) {
+      const idx = workflow.workflows.findIndex(
+        (wf) => wf.id === binding.targetId,
+      );
+      if (idx >= 0) {
+        out.push({ code: binding.code, index: idx });
+      }
+    }
+    return out;
+  }, [workflow.workflows, workflow.stickyBindings.workflows]);
+
   useKeyboardNav({
     next,
     prev,
     onJumpSlide: handleJumpSlide,
     onJumpWorkflow: handleJumpWorkflow,
+    slideStickyTargets,
+    workflowStickyTargets,
+    stickyTimeoutMs: 5000,
   });
 
   // Sync with browser fullscreen state (e.g. when exited via Esc)
@@ -267,6 +296,7 @@ export function PresenterControls({
         workflows={workflow.workflows}
         activeWorkflowId={workflow.activeWorkflowId}
         rules={workflow.rules}
+        stickyBindings={workflow.stickyBindings}
         onAddWorkflow={workflow.addWorkflow}
         onRenameWorkflow={workflow.renameWorkflow}
         onRemoveWorkflow={workflow.removeWorkflow}
@@ -275,6 +305,8 @@ export function PresenterControls({
         onUpdateRule={workflow.updateRule}
         onMoveRule={workflow.moveRule}
         onRemoveRule={workflow.removeRule}
+        onAddStickyBinding={workflow.addStickyBinding}
+        onRemoveStickyBinding={workflow.removeStickyBinding}
         onImportWorkflows={workflow.importWorkflows}
       />
 

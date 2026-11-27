@@ -34,6 +34,22 @@ export interface WorkflowPreset {
   rules: WorkflowRule[];
 }
 
+/** Custom numeric sticky key binding triggered after activating Ctrl+Shift or Ctrl+Alt. */
+export interface StickyKeyBinding {
+  /** Unique binding identifier. */
+  id: string;
+  /** Digit sequence (e.g. "11", "12", "100") typed within 5 seconds. */
+  code: string;
+  /** Target slide ID/index (for slides) or workflow ID (for workflows). */
+  targetId: string;
+}
+
+/** Collection of custom sticky key bindings for slides and workflows. */
+export interface StickyKeyBindings {
+  slides: StickyKeyBinding[];
+  workflows: StickyKeyBinding[];
+}
+
 /** Supported presentation stage aspect ratios. */
 export type AspectRatioMode = "auto" | "16:9" | "4:3";
 

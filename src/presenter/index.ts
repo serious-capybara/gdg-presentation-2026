@@ -11,6 +11,8 @@ export { useSlideRefreshKey } from "./slideRefreshContext";
 export type {
   AspectRatioMode,
   Slide,
+  StickyKeyBinding,
+  StickyKeyBindings,
   WorkflowPreset,
   WorkflowRule,
   UsePresenterOptions,

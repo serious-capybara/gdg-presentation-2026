@@ -57,7 +57,7 @@ void main() {
 const FRAGMENT = `#version 300 es
 precision highp float;
 uniform vec2 uResolution;
-uniform float uTime;
+uniform vec4 uPhase;
 uniform float uClock;
 uniform float uAmplitude;
 uniform float uWaveScale;
@@ -98,20 +98,18 @@ float hash(vec2 p) {
 
 vec3 surface(vec2 xy) {
   vec2 freq = vec2(uWaveScale / 7.0, (uWaveScale * uWaveRatio) / 3.0);
-  vec4 tc = vec4(uTime / 0.130, uTime / 0.810, uTime / 0.200, uTime / 0.710);
-  float a = xy.x + tc.x;
-  float swellPhase = (xy.y + a) / 20.0 + tc.y;
+  float swellPhase = (xy.y + xy.x) / 20.0 + uPhase.y;
   float bend = uSwell * cos(swellPhase) / 20.0;
-  float mx = a + uSwell * sin(swellPhase);
-  float crossPhase = xy.x / 23.0 + tc.w;
-  float my = xy.y - tc.z + uTurbulence * cos(crossPhase);
+  float phaseX = (xy.x + uSwell * sin(swellPhase)) * freq.x + uPhase.x;
+  float crossPhase = xy.x / 23.0 + uPhase.w;
+  float phaseY = (xy.y + uTurbulence * cos(crossPhase)) * freq.y - uPhase.z;
   float twist = -uTurbulence * sin(crossPhase) / 23.0;
-  float cx = cos(mx * freq.x);
-  float cy = cos(my * freq.y);
+  float cx = cos(phaseX);
+  float cy = cos(phaseY);
   float rise = 1.0;
   if (uIntro.z > 0.0) rise = mix(1.0, smoothstep(uIntro.y * 0.45, uIntro.y * 1.6, xy.x), uIntro.z);
   float amp = uAmplitude * rise;
-  float h = (sin(mx * freq.x) + sin(my * freq.y)) * amp + uHeight;
+  float h = (sin(phaseX) + sin(phaseY)) * amp + uHeight;
   float dx = amp * (freq.x * cx * (1.0 + bend) + freq.y * cy * twist);
   float dy = amp * (freq.x * cx * bend + freq.y * cy);
   for (int k = 0; k < ${MAX_SWELLS}; k++) {
@@ -430,42 +428,13 @@ export default function GradientWaves({
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return undefined;
-    const canvas = document.createElement("canvas");
-    canvas.className = CANVAS;
-    container.appendChild(canvas);
-    const gl = canvas.getContext("webgl2", {
-      alpha: true,
-      antialias: false,
-      depth: false,
-      stencil: false,
-      premultipliedAlpha: true,
-      powerPreference: "high-performance",
-    });
-    if (!gl) {
-      canvas.remove();
-      return undefined;
-    }
-    const vertex = compile(gl, gl.VERTEX_SHADER, VERTEX);
-    const fragment = compile(gl, gl.FRAGMENT_SHADER, FRAGMENT);
-    const program = gl.createProgram();
-    if (!vertex || !fragment || !program) {
-      canvas.remove();
-      return undefined;
-    }
-    gl.attachShader(program, vertex);
-    gl.attachShader(program, fragment);
-    gl.bindAttribLocation(program, 0, "aPosition");
-    gl.linkProgram(program);
-    gl.deleteShader(vertex);
-    gl.deleteShader(fragment);
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-      gl.deleteProgram(program);
-      canvas.remove();
-      return undefined;
-    }
-    const names = [
+
+    const TWO_PI = Math.PI * 2;
+    const wrapAngle = (value: number) => ((value % TWO_PI) + TWO_PI) % TWO_PI;
+
+    const UNIFORM_NAMES = [
       "uResolution",
-      "uTime",
+      "uPhase",
       "uClock",
       "uAmplitude",
       "uWaveScale",
@@ -495,22 +464,20 @@ export default function GradientWaves({
       "uSwells",
       "uSwellWidth",
     ];
-    const u: Record<string, WebGLUniformLocation | null> = {};
-    names.forEach((name) => {
-      u[name] = gl.getUniformLocation(program, name);
-    });
-    const vao = gl.createVertexArray();
-    gl.bindVertexArray(vao);
-    const buffer = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-    gl.bufferData(
-      gl.ARRAY_BUFFER,
-      new Float32Array([-1, -1, 3, -1, -1, 3]),
-      gl.STATIC_DRAW,
-    );
-    gl.enableVertexAttribArray(0);
-    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-    gl.useProgram(program);
+
+    interface GlResources {
+      canvas: HTMLCanvasElement;
+      gl: WebGL2RenderingContext;
+      program: WebGLProgram;
+      vao: WebGLVertexArrayObject | null;
+      buffer: WebGLBuffer | null;
+      u: Record<string, WebGLUniformLocation | null>;
+    }
+
+    let gpu: GlResources | null = null;
+    let contextLost = false;
+    let recoverTimer: number | null = null;
+    let disposed = false;
 
     const swellData = new Float32Array(MAX_SWELLS * 3);
     const state = {
@@ -533,7 +500,142 @@ export default function GradientWaves({
       seen: null as WaveSettings | null,
     };
 
+    const buildProgram = (
+      canvas: HTMLCanvasElement,
+      gl: WebGL2RenderingContext,
+    ): GlResources | null => {
+      const vertex = compile(gl, gl.VERTEX_SHADER, VERTEX);
+      const fragment = compile(gl, gl.FRAGMENT_SHADER, FRAGMENT);
+      const program = gl.createProgram();
+      if (!vertex || !fragment || !program) {
+        if (vertex) gl.deleteShader(vertex);
+        if (fragment) gl.deleteShader(fragment);
+        if (program) gl.deleteProgram(program);
+        return null;
+      }
+      gl.attachShader(program, vertex);
+      gl.attachShader(program, fragment);
+      gl.bindAttribLocation(program, 0, "aPosition");
+      gl.linkProgram(program);
+      gl.deleteShader(vertex);
+      gl.deleteShader(fragment);
+      if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+        gl.deleteProgram(program);
+        return null;
+      }
+      const u: Record<string, WebGLUniformLocation | null> = {};
+      UNIFORM_NAMES.forEach((name) => {
+        u[name] = gl.getUniformLocation(program, name);
+      });
+      const vao = gl.createVertexArray();
+      gl.bindVertexArray(vao);
+      const buffer = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+      gl.bufferData(
+        gl.ARRAY_BUFFER,
+        new Float32Array([-1, -1, 3, -1, -1, 3]),
+        gl.STATIC_DRAW,
+      );
+      gl.enableVertexAttribArray(0);
+      gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+      gl.useProgram(program);
+      return { canvas, gl, program, vao, buffer, u };
+    };
+
+    const destroyGpu = (loseContext: boolean) => {
+      if (recoverTimer !== null) {
+        window.clearTimeout(recoverTimer);
+        recoverTimer = null;
+      }
+      if (!gpu) return;
+      const current = gpu;
+      gpu = null;
+      current.canvas.removeEventListener("webglcontextlost", onContextLost);
+      current.canvas.removeEventListener(
+        "webglcontextrestored",
+        onContextRestored,
+      );
+      if (!current.gl.isContextLost()) {
+        current.gl.deleteProgram(current.program);
+        if (current.buffer) current.gl.deleteBuffer(current.buffer);
+        if (current.vao) current.gl.deleteVertexArray(current.vao);
+        if (loseContext) {
+          current.gl.getExtension("WEBGL_lose_context")?.loseContext();
+        }
+      }
+      current.canvas.remove();
+    };
+
+    const onContextLost = (event: Event) => {
+      event.preventDefault();
+      contextLost = true;
+      cancelAnimationFrame(state.raf);
+      state.raf = 0;
+      if (recoverTimer !== null) window.clearTimeout(recoverTimer);
+      recoverTimer = window.setTimeout(() => {
+        recoverTimer = null;
+        if (disposed || !contextLost) return;
+        if (!document.hidden && mountCanvas()) {
+          state.quiet = 0;
+          wake();
+        }
+      }, 600);
+    };
+
+    const onContextRestored = () => {
+      if (disposed || !gpu) return;
+      if (recoverTimer !== null) {
+        window.clearTimeout(recoverTimer);
+        recoverTimer = null;
+      }
+      const rebuilt = buildProgram(gpu.canvas, gpu.gl);
+      if (rebuilt) {
+        gpu = rebuilt;
+        contextLost = false;
+        state.width = 0;
+        state.height = 0;
+        state.quiet = 0;
+        wake();
+      } else if (mountCanvas()) {
+        state.quiet = 0;
+        wake();
+      }
+    };
+
+    const mountCanvas = (): boolean => {
+      destroyGpu(true);
+      const canvas = document.createElement("canvas");
+      canvas.className = CANVAS;
+      container.appendChild(canvas);
+      const gl = canvas.getContext("webgl2", {
+        alpha: true,
+        antialias: false,
+        depth: false,
+        stencil: false,
+        premultipliedAlpha: true,
+        powerPreference: "high-performance",
+      });
+      if (!gl) {
+        canvas.remove();
+        return false;
+      }
+      const built = buildProgram(canvas, gl);
+      if (!built) {
+        gl.getExtension("WEBGL_lose_context")?.loseContext();
+        canvas.remove();
+        return false;
+      }
+      canvas.addEventListener("webglcontextlost", onContextLost);
+      canvas.addEventListener("webglcontextrestored", onContextRestored);
+      gpu = built;
+      contextLost = false;
+      state.width = 0;
+      state.height = 0;
+      return true;
+    };
+
     const fit = () => {
+      if (!gpu) return;
       const s = settingsRef.current;
       const ratio = Math.min(window.devicePixelRatio || 1, s.dpr);
       const width = Math.max(1, Math.round(state.cssWidth * ratio));
@@ -542,8 +644,8 @@ export default function GradientWaves({
       state.quiet = 0;
       state.width = width;
       state.height = height;
-      canvas.width = width;
-      canvas.height = height;
+      gpu.canvas.width = width;
+      gpu.canvas.height = height;
     };
 
     const introProgress = (s: WaveSettings, reduced: boolean) => {
@@ -552,11 +654,24 @@ export default function GradientWaves({
     };
 
     const render = (reduced: boolean) => {
+      if (contextLost || !gpu || gpu.gl.isContextLost()) return;
+      const { gl, u } = gpu;
       const s = settingsRef.current;
       gl.viewport(0, 0, state.width, state.height);
       gl.uniform2f(u.uResolution, state.width, state.height);
-      gl.uniform1f(u.uTime, state.time);
-      gl.uniform1f(u.uClock, state.clock);
+
+      // Compute periodic wave phases in float64 modulo 2π so color & lighting never drift
+      const freqX = s.waveScale / 7;
+      const freqY = (s.waveScale * s.waveRatio) / 3;
+      const t = state.time;
+      gl.uniform4f(
+        u.uPhase,
+        wrapAngle((t / 0.13) * freqX),
+        wrapAngle(t / 2.6 + t / 0.81),
+        wrapAngle((t / 0.2) * freqY),
+        wrapAngle(t / 0.71),
+      );
+      gl.uniform1f(u.uClock, state.clock % 1000);
       gl.uniform1f(u.uAmplitude, s.amplitude);
       gl.uniform1f(u.uWaveScale, s.waveScale);
       gl.uniform1f(u.uWaveRatio, s.waveRatio);
@@ -629,7 +744,10 @@ export default function GradientWaves({
 
     const tick = (now: number) => {
       state.raf = 0;
-      if (!state.visible || document.hidden) return;
+      if (!state.visible || document.hidden || disposed) return;
+      if (contextLost || !gpu || gpu.gl.isContextLost()) {
+        if (!mountCanvas()) return;
+      }
       const s = settingsRef.current;
       const dt = state.last ? Math.min((now - state.last) / 1000, 0.1) : 0;
       state.last = now;
@@ -678,7 +796,11 @@ export default function GradientWaves({
     };
 
     const wake = () => {
-      if (state.raf || !state.visible || document.hidden) return;
+      if (disposed || !state.visible || document.hidden) return;
+      if ((contextLost || !gpu || gpu.gl.isContextLost()) && !mountCanvas()) {
+        return;
+      }
+      if (state.raf) return;
       state.last = 0;
       state.raf = requestAnimationFrame(tick);
     };
@@ -741,6 +863,8 @@ export default function GradientWaves({
       wake();
     };
 
+    if (!mountCanvas()) return undefined;
+
     const visibility = new IntersectionObserver((entries) => {
       state.visible = entries.some((entry) => entry.isIntersecting);
       wake();
@@ -750,34 +874,40 @@ export default function GradientWaves({
     sizes.observe(container);
     measure();
     document.addEventListener("visibilitychange", wake);
+    window.addEventListener("focus", wake);
+    window.addEventListener("resize", measure);
     window.addEventListener("pointermove", onMove, { passive: true });
     window.addEventListener("pointerdown", onDown);
     document.documentElement.addEventListener("pointerleave", onLeave);
     state.raf = requestAnimationFrame(tick);
 
     return () => {
+      disposed = true;
       cancelAnimationFrame(state.raf);
       wakeRef.current = null;
       document.removeEventListener("visibilitychange", wake);
+      window.removeEventListener("focus", wake);
+      window.removeEventListener("resize", measure);
       visibility.disconnect();
       sizes.disconnect();
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerdown", onDown);
       document.documentElement.removeEventListener("pointerleave", onLeave);
-      gl.deleteProgram(program);
-      gl.deleteBuffer(buffer);
-      gl.deleteVertexArray(vao);
-      gl.getExtension("WEBGL_lose_context")?.loseContext();
-      canvas.remove();
+      destroyGpu(true);
     };
   }, []);
+
+  const containerStyle: CSSProperties = {
+    ...(backgroundColor !== "transparent" ? { backgroundColor } : undefined),
+    ...style,
+  };
 
   return (
     <div
       ref={containerRef}
       data-export-bg="true"
       className={[ROOT, className].filter(Boolean).join(" ")}
-      style={style}
+      style={containerStyle}
     />
   );
 }

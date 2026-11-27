@@ -212,7 +212,7 @@ export default function Slide3() {
   return (
     <div className="relative w-full h-full bg-[#060a14] overflow-hidden select-none">
       {/* Same GradientWaves background as Slide 1 & 2, kept mounted across refreshes */}
-      <div className="absolute inset-0" data-glisse-backdrop="">
+      <div className="absolute inset-0">
         <GradientWaves
           horizonColor="#1A73E8"
           waveColor="#34A853"

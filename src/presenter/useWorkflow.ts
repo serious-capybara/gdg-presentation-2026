@@ -1,5 +1,12 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
-import type { WorkflowPreset, WorkflowRule } from "./types";
+import type {
+  StickyKeyBinding,
+  StickyKeyBindings,
+  WorkflowPreset,
+  WorkflowRule,
+} from "./types";
+
+const STICKY_STORAGE_KEY = "gdg-presenter-sticky-keys";
 
 interface UseWorkflowOptions {
   /** Total number of slides available. */
@@ -8,11 +15,17 @@ interface UseWorkflowOptions {
   goTo: (index: number, forceRefresh?: boolean) => void;
 }
 
+export interface StickyBindingResult {
+  ok: boolean;
+  error?: string;
+}
+
 export interface UseWorkflowReturn {
   workflows: WorkflowPreset[];
   activeWorkflowId: string;
   activeWorkflowIndex: number;
   rules: WorkflowRule[];
+  stickyBindings: StickyKeyBindings;
   isPlaying: boolean;
   canPlay: boolean;
   addWorkflow: () => void;
@@ -24,7 +37,16 @@ export interface UseWorkflowReturn {
   updateRule: (id: string, patch: Partial<Omit<WorkflowRule, "id">>) => void;
   moveRule: (id: string, direction: "up" | "down") => void;
   removeRule: (id: string) => void;
-  importWorkflows: (imported: WorkflowPreset[]) => number;
+  addStickyBinding: (
+    kind: "slides" | "workflows",
+    code: string,
+    targetId: string,
+  ) => StickyBindingResult;
+  removeStickyBinding: (kind: "slides" | "workflows", id: string) => void;
+  importWorkflows: (
+    imported: WorkflowPreset[],
+    importedSticky?: StickyKeyBindings,
+  ) => number;
   togglePlay: () => void;
   stop: () => void;
 }
@@ -46,6 +68,52 @@ function createWorkflowPreset(index: number): WorkflowPreset {
   };
 }
 
+function loadStickyBindings(): StickyKeyBindings {
+  if (typeof window === "undefined") {
+    return { slides: [], workflows: [] };
+  }
+  try {
+    const raw = window.localStorage.getItem(STICKY_STORAGE_KEY);
+    if (!raw) return { slides: [], workflows: [] };
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object") {
+      return { slides: [], workflows: [] };
+    }
+    const obj = parsed as { slides?: unknown; workflows?: unknown };
+    const sanitizeList = (list: unknown): StickyKeyBinding[] => {
+      if (!Array.isArray(list)) return [];
+      const seenCodes = new Set<string>();
+      const out: StickyKeyBinding[] = [];
+      for (const item of list) {
+        if (!item || typeof item !== "object") continue;
+        const rec = item as { id?: unknown; code?: unknown; targetId?: unknown };
+        const code = typeof rec.code === "string" ? rec.code.trim() : "";
+        const targetId =
+          typeof rec.targetId === "string" ? rec.targetId.trim() : "";
+        if (!/^\d{1,6}$/.test(code) || !targetId || seenCodes.has(code)) {
+          continue;
+        }
+        seenCodes.add(code);
+        out.push({
+          id:
+            typeof rec.id === "string" && rec.id.trim().length > 0
+              ? rec.id
+              : createId("sticky"),
+          code,
+          targetId,
+        });
+      }
+      return out;
+    };
+    return {
+      slides: sanitizeList(obj.slides),
+      workflows: sanitizeList(obj.workflows),
+    };
+  } catch {
+    return { slides: [], workflows: [] };
+  }
+}
+
 export interface ExportedWorkflowPayload {
   version: 1;
   exportedAt: string;
@@ -58,11 +126,21 @@ export interface ExportedWorkflowPayload {
       repeat: number;
     }[];
   }[];
+  stickyBindings?: {
+    slides: { code: string; targetId: string }[];
+    workflows: { code: string; workflowIndex: number }[];
+  };
+}
+
+export interface ParsedWorkflowImport {
+  workflows: WorkflowPreset[];
+  stickyBindings?: StickyKeyBindings;
 }
 
 export function serializeWorkflowsToJson(
   workflows: WorkflowPreset[],
   activeWorkflowId: string,
+  stickyBindings?: StickyKeyBindings,
 ): string {
   const activeIdx = Math.max(
     0,
@@ -81,14 +159,36 @@ export function serializeWorkflowsToJson(
       })),
     })),
   };
+
+  if (stickyBindings) {
+    const slideEntries = stickyBindings.slides.map((b) => ({
+      code: b.code,
+      targetId: b.targetId,
+    }));
+    const workflowEntries: { code: string; workflowIndex: number }[] = [];
+    for (const b of stickyBindings.workflows) {
+      const wfIdx = workflows.findIndex((w) => w.id === b.targetId);
+      if (wfIdx >= 0) {
+        workflowEntries.push({ code: b.code, workflowIndex: wfIdx });
+      }
+    }
+    if (slideEntries.length > 0 || workflowEntries.length > 0) {
+      payload.stickyBindings = {
+        slides: slideEntries,
+        workflows: workflowEntries,
+      };
+    }
+  }
+
   return JSON.stringify(payload, null, 2);
 }
 
 export function parseWorkflowsFromJson(
   rawText: string,
   totalSlides: number,
-): WorkflowPreset[] {
-  const parsed: unknown = JSON.parse(rawText);
+): ParsedWorkflowImport {
+  const cleaned = rawText.replace(/^\uFEFF/, "").trim();
+  const parsed: unknown = JSON.parse(cleaned);
 
   let rawList: unknown[];
   if (Array.isArray(parsed)) {
@@ -160,12 +260,72 @@ export function parseWorkflowsFromJson(
     throw new Error("No valid workflows found in the selected JSON file.");
   }
 
-  return sanitized;
+  let stickyBindings: StickyKeyBindings | undefined;
+  if (
+    parsed &&
+    typeof parsed === "object" &&
+    "stickyBindings" in parsed &&
+    parsed.stickyBindings &&
+    typeof parsed.stickyBindings === "object"
+  ) {
+    const rawSticky = parsed.stickyBindings as {
+      slides?: unknown;
+      workflows?: unknown;
+    };
+    const slidesOut: StickyKeyBinding[] = [];
+    const workflowsOut: StickyKeyBinding[] = [];
+
+    if (Array.isArray(rawSticky.slides)) {
+      const seen = new Set<string>();
+      for (const entry of rawSticky.slides) {
+        if (!entry || typeof entry !== "object") continue;
+        const e = entry as { code?: unknown; targetId?: unknown };
+        const code = typeof e.code === "string" ? e.code.trim() : "";
+        const targetId =
+          typeof e.targetId === "string" ? e.targetId.trim() : "";
+        if (!/^\d{1,6}$/.test(code) || !targetId || seen.has(code)) continue;
+        seen.add(code);
+        slidesOut.push({ id: createId("sticky"), code, targetId });
+      }
+    }
+
+    if (Array.isArray(rawSticky.workflows)) {
+      const seen = new Set<string>();
+      for (const entry of rawSticky.workflows) {
+        if (!entry || typeof entry !== "object") continue;
+        const e = entry as { code?: unknown; workflowIndex?: unknown };
+        const code = typeof e.code === "string" ? e.code.trim() : "";
+        const wfIdx = Math.floor(Number(e.workflowIndex));
+        if (
+          !/^\d{1,6}$/.test(code) ||
+          !Number.isFinite(wfIdx) ||
+          wfIdx < 0 ||
+          wfIdx >= sanitized.length ||
+          seen.has(code)
+        ) {
+          continue;
+        }
+        seen.add(code);
+        workflowsOut.push({
+          id: createId("sticky"),
+          code,
+          targetId: sanitized[wfIdx].id,
+        });
+      }
+    }
+
+    if (slidesOut.length > 0 || workflowsOut.length > 0) {
+      stickyBindings = { slides: slidesOut, workflows: workflowsOut };
+    }
+  }
+
+  return { workflows: sanitized, stickyBindings };
 }
 
 /**
  * Manages multiple named automation workflows (each with slide rules,
- * per-slide duration, and repeat counts) and drives continuous looping playback.
+ * per-slide duration, and repeat counts), custom sticky key bindings,
+ * and drives continuous looping playback.
  */
 export function useWorkflow({
   totalSlides,
@@ -175,8 +335,22 @@ export function useWorkflow({
     { id: "wf-default-1", name: "Automation 1", rules: [] },
   ]);
   const [activeWorkflowId, setActiveWorkflowId] = useState("wf-default-1");
+  const [stickyBindings, setStickyBindings] = useState<StickyKeyBindings>(() =>
+    loadStickyBindings(),
+  );
   const [isPlaying, setIsPlaying] = useState(false);
   const [stepIndex, setStepIndex] = useState(0);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(
+        STICKY_STORAGE_KEY,
+        JSON.stringify(stickyBindings),
+      );
+    } catch {
+      // Ignore storage quota or private-mode restrictions
+    }
+  }, [stickyBindings]);
 
   const activeWorkflowIndex = useMemo(() => {
     const idx = workflows.findIndex((w) => w.id === activeWorkflowId);
@@ -254,6 +428,10 @@ export function useWorkflow({
         }
         return next;
       });
+      setStickyBindings((prev) => ({
+        ...prev,
+        workflows: prev.workflows.filter((b) => b.targetId !== id),
+      }));
     },
     [activeWorkflow],
   );
@@ -353,19 +531,93 @@ export function useWorkflow({
     [activeWorkflow],
   );
 
-  const importWorkflows = useCallback((imported: WorkflowPreset[]): number => {
-    if (imported.length === 0) return 0;
-    setWorkflows((prev) => {
-      const onlyEmptyDefault =
-        prev.length === 1 && prev[0].rules.length === 0;
-      const next = onlyEmptyDefault ? imported : [...prev, ...imported];
+  const addStickyBinding = useCallback(
+    (
+      kind: "slides" | "workflows",
+      rawCode: string,
+      targetId: string,
+    ): StickyBindingResult => {
+      const code = rawCode.trim();
+      if (!/^\d{1,6}$/.test(code)) {
+        return {
+          ok: false,
+          error: "Enter a number between 1 and 6 digits.",
+        };
+      }
+      if (!targetId.trim()) {
+        return {
+          ok: false,
+          error: "Select a target first.",
+        };
+      }
+      const existing = stickyBindings[kind];
+      if (existing.some((b) => b.code === code)) {
+        return {
+          ok: false,
+          error: `Number "${code}" is already assigned.`,
+        };
+      }
+      const nextBinding: StickyKeyBinding = {
+        id: createId("sticky"),
+        code,
+        targetId,
+      };
+      setStickyBindings((prev) => ({
+        ...prev,
+        [kind]: [...prev[kind], nextBinding],
+      }));
+      return { ok: true };
+    },
+    [stickyBindings],
+  );
+
+  const removeStickyBinding = useCallback(
+    (kind: "slides" | "workflows", id: string) => {
+      setStickyBindings((prev) => ({
+        ...prev,
+        [kind]: prev[kind].filter((b) => b.id !== id),
+      }));
+    },
+    [],
+  );
+
+  const importWorkflows = useCallback(
+    (
+      imported: WorkflowPreset[],
+      importedSticky?: StickyKeyBindings,
+    ): number => {
+      if (imported.length === 0) return 0;
+      setWorkflows((prev) => {
+        const onlyEmptyDefault =
+          prev.length === 1 && prev[0].rules.length === 0;
+        return onlyEmptyDefault ? imported : [...prev, ...imported];
+      });
+      if (importedSticky) {
+        setStickyBindings((prev) => {
+          const mergeByCode = (
+            current: StickyKeyBinding[],
+            incoming: StickyKeyBinding[],
+          ) => {
+            if (incoming.length === 0) return current;
+            const incomingCodes = new Set(incoming.map((b) => b.code));
+            return [
+              ...current.filter((b) => !incomingCodes.has(b.code)),
+              ...incoming,
+            ];
+          };
+          return {
+            slides: mergeByCode(prev.slides, importedSticky.slides),
+            workflows: mergeByCode(prev.workflows, importedSticky.workflows),
+          };
+        });
+      }
       setActiveWorkflowId(imported[0].id);
       setIsPlaying(false);
       setStepIndex(0);
-      return next;
-    });
-    return imported.length;
-  }, []);
+      return imported.length;
+    },
+    [],
+  );
 
   const togglePlay = useCallback(() => {
     if (!canPlay) return;
@@ -387,6 +639,7 @@ export function useWorkflow({
     activeWorkflowId: activeWorkflow?.id ?? activeWorkflowId,
     activeWorkflowIndex,
     rules,
+    stickyBindings,
     isPlaying: activePlaying,
     canPlay,
     addWorkflow,
@@ -398,6 +651,8 @@ export function useWorkflow({
     updateRule,
     moveRule,
     removeRule,
+    addStickyBinding,
+    removeStickyBinding,
     importWorkflows,
     togglePlay,
     stop,
