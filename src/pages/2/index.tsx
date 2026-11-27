@@ -34,23 +34,52 @@ const SPONSOR_LOGOS = [
 interface AgendaItem {
   time: string;
   title: string;
+  subtitle?: string;
 }
 
 const AGENDA_ITEMS: AgendaItem[] = [
-  { time: "12:30 – 1:00 PM", title: "Registration" },
-  { time: "1:00 – 1:10 PM", title: "Opening Remarks + Ice Breaker" },
-  { time: "1:10 – 1:30 PM", title: "Keynote: Mark" },
-  { time: "1:30 – 2:00 PM", title: "Keynote: Thu Ya Kyaw" },
-  { time: "2:00 – 2:20 PM", title: "Talk: Dorrel James Galang" },
-  { time: "2:20 – 3:30 PM", title: "Code Lab 1: Ralph Regalado" },
-  { time: "3:30 – 3:40 PM", title: "Group Photo" },
-  { time: "3:40 – 3:55 PM", title: "Snacks" },
-  { time: "3:55 – 4:00 PM", title: "Ice Breaker" },
-  { time: "4:00 – 5:10 PM", title: "Code Lab 2: Joshua De Guzman" },
-  { time: "5:10 – 5:20 PM", title: "Tea Break" },
-  { time: "5:20 – 6:10 PM", title: "Talk: TJ Montserrat — The Harness Has the Hands" },
-  { time: "6:10 – 6:30 PM", title: "Panel: AI Application in Industry" },
-  { time: "6:30 – 7:00 PM", title: "Closing & Networking" },
+  { time: "12:30 PM", title: "Registration" },
+  { time: "1:00 PM", title: "Program Start" },
+  {
+    time: "1:10 PM",
+    title: "Keynote: Mark",
+    subtitle: "From Assist to Act: Building in the Agentic Era",
+  },
+  {
+    time: "1:30 PM",
+    title: "Talk: Thu Ya Kyaw",
+    subtitle: "Build Smart, Secure Fast, Scale Far with Google Cloud",
+  },
+  {
+    time: "2:00 PM",
+    title: "Talk: Dorell James Galang",
+    subtitle:
+      "Beyond the Human Interface: WebMCP and the Future of Human-AI Collaboration",
+  },
+  {
+    time: "2:20 PM",
+    title: "Code Lab: Ralph Regalado",
+    subtitle: "Building Agents That Remember",
+  },
+  { time: "3:40 PM", title: "Snacks & Networking" },
+  {
+    time: "4:05 PM",
+    title: "Code Lab: Joshua De Guzman",
+    subtitle:
+      "Build a Team of AI Agents with ADK and agents-cli, Ship It with Flutter and Antigravity",
+  },
+  { time: "5:15 PM", title: "Tea Break & Networking" },
+  {
+    time: "5:25 PM",
+    title: "Talk: TJ Monserrat",
+    subtitle:
+      "The Harness Has the Hands – Building deterministic agents beyond the prompt",
+  },
+  {
+    time: "6:15 PM",
+    title: "Open Floor with our Google Developer Experts",
+  },
+  { time: "6:30 PM", title: "Closing & Networking" },
 ];
 
 const ITEM_DURATION_SEC = 3;
@@ -148,15 +177,28 @@ function AgendaCarousel() {
                       : "shadow-none"
                   }`}
                 >
-                  <span
-                    className={`font-semibold tracking-tight text-white text-center truncate ${
-                      isActive
-                        ? "text-[clamp(1.25rem,2.5cqw,2.5rem)]"
-                        : "text-[clamp(1rem,1.9cqw,1.9rem)]"
-                    }`}
-                  >
-                    {item.title}
-                  </span>
+                  <div className="min-w-0 flex-1 flex flex-col items-start gap-[0.35cqh]">
+                    <span
+                      className={`w-full font-semibold tracking-tight text-white truncate ${
+                        isActive
+                          ? "text-[clamp(1.2rem,2.3cqw,2.35rem)] leading-[1.15]"
+                          : "text-[clamp(0.95rem,1.8cqw,1.85rem)] leading-[1.15]"
+                      }`}
+                    >
+                      {item.title}
+                    </span>
+                    {item.subtitle && (
+                      <span
+                        className={`w-full font-normal tracking-tight text-white/75 truncate ${
+                          isActive
+                            ? "text-[clamp(0.8rem,1.25cqw,1.25rem)] leading-[1.25]"
+                            : "text-[clamp(0.7rem,1.05cqw,1.05rem)] leading-[1.25]"
+                        }`}
+                      >
+                        {item.subtitle}
+                      </span>
+                    )}
+                  </div>
 
                   <span className="shrink-0 rounded-full bg-white/15 px-[1.5cqw] py-[0.7cqh] text-[clamp(0.85rem,1.35cqw,1.3rem)] font-semibold tracking-wide text-white text-center">
                     {item.time}
