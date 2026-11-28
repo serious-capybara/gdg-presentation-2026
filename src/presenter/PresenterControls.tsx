@@ -22,6 +22,7 @@ interface PresenterControlsProps {
   presenter: UsePresenterReturn;
   slides?: Slide[];
   className?: string;
+  onExportBusyChange?: (busy: boolean) => void;
 }
 
 const ASPECT_OPTIONS: { value: AspectRatioMode; label: string }[] = [
@@ -34,6 +35,7 @@ export function PresenterControls({
   presenter,
   slides = [],
   className = "fixed bottom-8 right-8 z-50",
+  onExportBusyChange,
 }: PresenterControlsProps) {
   const {
     current,
@@ -62,6 +64,18 @@ export function PresenterControls({
     totalSlides: slides.length,
     stopWorkflow: workflow.stop,
   });
+
+  const isExportBusy =
+    videoExport.status === "preparing" ||
+    videoExport.status === "rendering" ||
+    videoExport.status === "processing";
+
+  useEffect(() => {
+    onExportBusyChange?.(isExportBusy);
+    return () => {
+      onExportBusyChange?.(false);
+    };
+  }, [isExportBusy, onExportBusyChange]);
 
   const handleJumpSlide = useCallback(
     (index: number) => {

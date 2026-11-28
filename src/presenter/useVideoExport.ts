@@ -132,6 +132,84 @@ export function flattenWorkflowSteps(
   return steps;
 }
 
+const MP4_SUPPORTED_PRIMARIES = new Set<VideoColorPrimaries>([
+  "bt709",
+  "bt470bg",
+  "smpte170m",
+]);
+const MP4_SUPPORTED_TRANSFERS = new Set<VideoTransferCharacteristics>([
+  "bt709",
+  "smpte170m",
+  "iec61966-2-1",
+]);
+const MP4_SUPPORTED_MATRICES = new Set<VideoMatrixCoefficients>([
+  "bt709",
+  "bt470bg",
+  "smpte170m",
+]);
+
+function sanitizeMp4ColorSpace(
+  cs?: VideoColorSpaceInit | null,
+): VideoColorSpaceInit {
+  const primaries =
+    cs?.primaries && MP4_SUPPORTED_PRIMARIES.has(cs.primaries)
+      ? cs.primaries
+      : "bt709";
+  const transfer =
+    cs?.transfer && MP4_SUPPORTED_TRANSFERS.has(cs.transfer)
+      ? cs.transfer
+      : "bt709";
+  const matrix =
+    cs?.matrix && MP4_SUPPORTED_MATRICES.has(cs.matrix) ? cs.matrix : "bt709";
+  return {
+    primaries,
+    transfer,
+    matrix,
+    fullRange: false,
+  };
+}
+
+function toUint8Array(data: AllowSharedBufferSource): Uint8Array {
+  if (data instanceof Uint8Array) {
+    return new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+  }
+  if (ArrayBuffer.isView(data)) {
+    return new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+  }
+  return new Uint8Array(data);
+}
+
+/**
+ * Selects the minimum compliant H.264 levels (ITU-T H.264 Table A-1) for the
+ * target dimensions & frame rate. Avoids oversized levels (like 6.2 / 0x3e)
+ * that Windows Media Player / Movies & TV and macOS QuickTime reject.
+ */
+function getCompliantAvcLevels(
+  width: number,
+  height: number,
+  fps: ExportFps,
+): string[] {
+  const macroblocks = Math.ceil(width / 16) * Math.ceil(height / 16);
+  const mbPerSec = macroblocks * fps;
+
+  // Ordered from lowest valid level up so every OS hardware & software decoder accepts it
+  const table: { hex: string; maxFs: number; maxMbps: number }[] = [
+    { hex: "28", maxFs: 8_192, maxMbps: 245_760 }, // Level 4.0 (1080p @ 24/30fps)
+    { hex: "29", maxFs: 8_192, maxMbps: 245_760 }, // Level 4.1 (1080p @ 24/30fps, 50 Mbps)
+    { hex: "2a", maxFs: 8_704, maxMbps: 522_240 }, // Level 4.2 (1080p @ 60fps)
+    { hex: "32", maxFs: 22_080, maxMbps: 589_824 }, // Level 5.0 (2K @ 24/30fps)
+    { hex: "33", maxFs: 36_864, maxMbps: 983_040 }, // Level 5.1 (2K @ 60fps, 4K @ 24/30fps)
+    { hex: "34", maxFs: 36_864, maxMbps: 2_073_600 }, // Level 5.2 (4K @ 60fps)
+    { hex: "3c", maxFs: 139_264, maxMbps: 4_177_920 }, // Level 6.0 (above 4K)
+  ];
+
+  const matching = table
+    .filter((entry) => macroblocks <= entry.maxFs && mbPerSec <= entry.maxMbps)
+    .map((entry) => entry.hex);
+
+  return matching.length > 0 ? matching.slice(0, 3) : ["34", "3c"];
+}
+
 async function pickWebCodecsConfig(
   width: number,
   height: number,
@@ -143,55 +221,94 @@ async function pickWebCodecsConfig(
 } | null> {
   if (typeof VideoEncoder === "undefined") return null;
 
-  const candidates: {
-    muxerCodec: "avc" | "vp9";
-    codec: string;
-  }[] = [
-    // Constrained Baseline / Baseline profiles never emit B-frames (monotonic DTS)
-    { muxerCodec: "avc", codec: "avc1.42e03e" },
-    { muxerCodec: "avc", codec: "avc1.42003e" },
-    { muxerCodec: "avc", codec: "avc1.42e03c" },
-    { muxerCodec: "avc", codec: "avc1.42003c" },
-    { muxerCodec: "avc", codec: "avc1.42e033" },
-    { muxerCodec: "avc", codec: "avc1.420033" },
-    { muxerCodec: "avc", codec: "avc1.42e02a" },
-    { muxerCodec: "avc", codec: "avc1.42002a" },
-    { muxerCodec: "avc", codec: "avc1.42e028" },
-    { muxerCodec: "avc", codec: "avc1.420028" },
-    { muxerCodec: "avc", codec: "avc1.4d003e" },
-    { muxerCodec: "avc", codec: "avc1.4d003c" },
-    { muxerCodec: "avc", codec: "avc1.4d0033" },
-    { muxerCodec: "avc", codec: "avc1.4d002a" },
-    { muxerCodec: "avc", codec: "avc1.64003e" },
-    { muxerCodec: "avc", codec: "avc1.64003c" },
-    { muxerCodec: "avc", codec: "avc1.640033" },
-    { muxerCodec: "avc", codec: "avc1.64002a" },
-    { muxerCodec: "vp9", codec: "vp09.00.61.08" },
-    { muxerCodec: "vp9", codec: "vp09.00.60.08" },
-    { muxerCodec: "vp9", codec: "vp09.00.51.08" },
-    { muxerCodec: "vp9", codec: "vp09.00.41.08" },
-    { muxerCodec: "vp9", codec: "vp09.00.10.08" },
-  ];
+  const levels = getCompliantAvcLevels(width, height, fps);
 
-  for (const cand of candidates) {
+  // Constrained Baseline (42e0) & Baseline (4200) guarantee 8-bit 4:2:0 with
+  // zero B-frames (strictly monotonic DTS) and universal native playback on
+  // Windows (Media Player / Movies & TV), macOS (QuickTime), and Linux (VLC/mpv).
+  const avcAttempts: VideoEncoderConfig[] = [];
+
+  for (const level of levels) {
+    for (const profile of ["42e0", "4200"]) {
+      for (const latencyMode of ["quality", "realtime"] as const) {
+        for (const hardwareAcceleration of [
+          "no-preference",
+          "prefer-software",
+        ] as const) {
+          avcAttempts.push({
+            codec: `avc1.${profile}${level}`,
+            width,
+            height,
+            bitrate,
+            bitrateMode: "variable",
+            framerate: fps,
+            latencyMode,
+            hardwareAcceleration,
+            avc: { format: "avc" },
+          });
+        }
+      }
+    }
+  }
+
+  // Fallback to Main (4d40) / High (6400) with realtime latencyMode so B-frame
+  // reordering is suppressed while keeping universal Windows/macOS/Linux decode.
+  for (const level of levels) {
+    for (const profile of ["4d40", "6400"]) {
+      for (const hardwareAcceleration of [
+        "no-preference",
+        "prefer-software",
+      ] as const) {
+        avcAttempts.push({
+          codec: `avc1.${profile}${level}`,
+          width,
+          height,
+          bitrate,
+          bitrateMode: "variable",
+          framerate: fps,
+          latencyMode: "realtime",
+          hardwareAcceleration,
+          avc: { format: "avc" },
+        });
+      }
+    }
+  }
+
+  for (const config of avcAttempts) {
+    try {
+      const res = await VideoEncoder.isConfigSupported(config);
+      if (res.supported) {
+        return {
+          muxerCodec: "avc",
+          encoderConfig: res.config ?? config,
+        };
+      }
+    } catch {
+      /* try next H.264 profile/level */
+    }
+  }
+
+  // Last-resort fallback only if browser has zero H.264 encoder support
+  const vp9Candidates = ["vp09.00.41.08", "vp09.00.51.08", "vp09.00.60.08"];
+  for (const codec of vp9Candidates) {
     const config: VideoEncoderConfig = {
-      codec: cand.codec,
+      codec,
       width,
       height,
       bitrate,
       framerate: fps,
       latencyMode: "realtime",
-      ...(cand.muxerCodec === "avc" ? { avc: { format: "avc" as const } } : {}),
     };
     try {
       const res = await VideoEncoder.isConfigSupported(config);
       if (res.supported) {
-        return { muxerCodec: cand.muxerCodec, encoderConfig: config };
+        return { muxerCodec: "vp9", encoderConfig: res.config ?? config };
       }
     } catch {
       /* try next codec */
     }
   }
+
   return null;
 }
 
@@ -206,6 +323,34 @@ function triggerFileDownload(url: string, fileName: string) {
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => window.setTimeout(resolve, ms));
+}
+
+function withTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+  label: string,
+): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timerId = window.setTimeout(() => {
+      reject(new Error(`Timed out waiting for ${label}.`));
+    }, timeoutMs);
+    promise.then(
+      (value) => {
+        window.clearTimeout(timerId);
+        resolve(value);
+      },
+      (err) => {
+        window.clearTimeout(timerId);
+        reject(err);
+      },
+    );
+  });
+}
+
+function releaseCanvasMemory(canvas: HTMLCanvasElement | null) {
+  if (!canvas) return;
+  canvas.width = 0;
+  canvas.height = 0;
 }
 
 function createImmediateYield(): { yieldTick: () => Promise<void>; dispose: () => void } {
@@ -512,6 +657,7 @@ export function useVideoExport({
         }
 
         // 2. Configure WebCodecs VideoEncoder + mp4-muxer
+        const frameDurationUs = Math.round(1_000_000 / fps);
         let chunkCount = 0;
         let lastMuxedTimestamp = -1;
         let encodeError: Error | null = null;
@@ -532,41 +678,62 @@ export function useVideoExport({
         encoder = new VideoEncoder({
           output: (chunk, meta) => {
             try {
-              const cs = meta?.decoderConfig?.colorSpace;
-              const safeColorSpace: VideoColorSpaceInit = {
-                primaries: cs?.primaries ?? "bt709",
-                transfer: cs?.transfer ?? "bt709",
-                matrix: cs?.matrix ?? "bt709",
-                fullRange: cs?.fullRange ?? false,
-              };
-              const decoderConfig: VideoDecoderConfig | undefined =
-                meta?.decoderConfig
-                  ? {
-                      ...meta.decoderConfig,
-                      colorSpace: safeColorSpace,
-                    }
-                  : chunkCount === 0
-                    ? {
-                        codec: wcConfig.encoderConfig.codec,
-                        codedWidth: encW,
-                        codedHeight: encH,
-                        colorSpace: safeColorSpace,
-                      }
-                    : undefined;
+              if (chunk.byteLength === 0) return;
 
+              const rawData = new Uint8Array(chunk.byteLength);
+              chunk.copyTo(rawData);
+
+              const safeColorSpace = sanitizeMp4ColorSpace(
+                meta?.decoderConfig?.colorSpace,
+              );
+
+              let decoderConfig: VideoDecoderConfig | undefined;
+              if (meta?.decoderConfig) {
+                decoderConfig = {
+                  ...meta.decoderConfig,
+                  colorSpace: safeColorSpace,
+                  ...(meta.decoderConfig.description
+                    ? {
+                        description: toUint8Array(
+                          meta.decoderConfig.description,
+                        ),
+                      }
+                    : {}),
+                };
+              } else if (chunkCount === 0) {
+                decoderConfig = {
+                  codec: wcConfig.encoderConfig.codec,
+                  codedWidth: encW,
+                  codedHeight: encH,
+                  colorSpace: safeColorSpace,
+                };
+              }
+
+              const chunkTs = Math.max(0, Math.round(chunk.timestamp));
               const safeTimestamp =
                 lastMuxedTimestamp < 0
-                  ? Math.max(0, chunk.timestamp)
-                  : Math.max(lastMuxedTimestamp + 1, chunk.timestamp);
+                  ? chunkTs
+                  : Math.max(lastMuxedTimestamp + 1, chunkTs);
               lastMuxedTimestamp = safeTimestamp;
 
-              muxer.addVideoChunk(
-                chunk,
-                {
-                  ...(meta ?? {}),
-                  ...(decoderConfig ? { decoderConfig } : {}),
-                },
+              const safeDuration =
+                typeof chunk.duration === "number" &&
+                Number.isFinite(chunk.duration) &&
+                chunk.duration > 0
+                  ? Math.round(chunk.duration)
+                  : frameDurationUs;
+
+              const cleanMeta: EncodedVideoChunkMetadata | undefined =
+                decoderConfig
+                  ? { ...(meta ?? {}), decoderConfig }
+                  : meta;
+
+              muxer.addVideoChunkRaw(
+                rawData,
+                chunk.type,
                 safeTimestamp,
+                safeDuration,
+                cleanMeta,
               );
               chunkCount += 1;
             } catch (err) {
@@ -616,60 +783,69 @@ export function useVideoExport({
         previewCanvas.height = previewHeight;
         const previewCtx = previewCanvas.getContext("2d");
 
-        // Pre-initialize slide 0 assets before building reusable modern-screenshot context
-        await bridge.setSlide(steps[0].slideIndex, 1);
-        await bridge.waitForAssets();
-
-        if (cancelledRef.current) return;
-
-        // Reusable modern-screenshot context with scrollbar & SVG-decode overhead disabled
-        // and invisible/excluded layers filtered out.
         let currentSlideHasBgCanvas = false;
-        msContext = await createContext(stageEl, {
-          width: baseWidth,
-          height: baseHeight,
-          scale: domScale,
-          backgroundColor: null,
-          features: {
-            copyScrollbar: false,
-            fixSvgXmlDecode: false,
-          },
-          filter: (node: Node) => {
-            if (!isElementNode(node)) return true;
-            if (
-              node.getAttribute("data-export-bg") === "true" ||
-              node.getAttribute("data-export-stickers") === "true" ||
-              node.getAttribute("data-export-strip") === "true"
-            ) {
-              return false;
+        let frozenFontCss: string | null = null;
+
+        const buildScreenshotContext = async (): Promise<
+          ScreenshotContext<HTMLElement>
+        > => {
+          if (msContext) {
+            try {
+              destroyContext(msContext);
+            } catch {
+              /* ignore */
             }
-            if (isHiddenInlineElement(node)) {
-              return false;
-            }
-            return true;
-          },
-          onCloneNode: (cloned: Node) => {
-            if (!currentSlideHasBgCanvas || !isElementNode(cloned)) return;
-            const stageClone = cloned as HTMLElement;
-            stageClone.style.backgroundColor = "transparent";
-            const slideRoot = stageClone.firstElementChild as HTMLElement | null;
-            if (slideRoot) {
-              slideRoot.style.backgroundColor = "transparent";
-            }
-          },
-        });
+            msContext = null;
+          }
+          const created = await createContext(stageEl, {
+            width: baseWidth,
+            height: baseHeight,
+            scale: domScale,
+            backgroundColor: null,
+            timeout: 5000,
+            ...(frozenFontCss ? { font: { cssText: frozenFontCss } } : {}),
+            features: {
+              copyScrollbar: false,
+              fixSvgXmlDecode: false,
+            },
+            filter: (node: Node) => {
+              if (!isElementNode(node)) return true;
+              if (
+                node.getAttribute("data-export-bg") === "true" ||
+                node.getAttribute("data-export-stickers") === "true" ||
+                node.getAttribute("data-export-strip") === "true"
+              ) {
+                return false;
+              }
+              if (isHiddenInlineElement(node)) {
+                return false;
+              }
+              return true;
+            },
+            onCloneNode: (cloned: Node) => {
+              if (!currentSlideHasBgCanvas || !isElementNode(cloned)) return;
+              const stageClone = cloned as HTMLElement;
+              stageClone.style.backgroundColor = "transparent";
+              const slideRoot =
+                stageClone.firstElementChild as HTMLElement | null;
+              if (slideRoot) {
+                slideRoot.style.backgroundColor = "transparent";
+              }
+            },
+          });
+          msContext = created;
+          return created;
+        };
 
         setStatus("rendering");
 
         const frameDeltaMs = 1000 / fps;
-        const frameDurationUs = Math.round(1_000_000 / fps);
         const keyframeInterval = fps * 2;
         const scaleX = encW / baseWidth;
         const scaleY = encH / baseHeight;
         const previewStride = Math.max(2, Math.round(fps / 5));
 
         let globalFrame = 0;
-        let fontsFrozen = false;
         let lastUiUpdateMs = performance.now();
         const renderStartMs = performance.now();
 
@@ -681,10 +857,35 @@ export function useVideoExport({
           const stepFrames = stepFrameCounts[stepIdx];
           setCurrentStepIndex(stepIdx);
 
-          if (stepIdx > 0) {
-            await bridge.setSlide(step.slideIndex, stepIdx + 1);
-            await bridge.waitForAssets();
+          // Flush pending encoded frames before tearing down/mounting slides
+          // so GPU/encoder queues never back up across multi-slide workflows.
+          if (
+            stepIdx > 0 &&
+            encoder.state === "configured" &&
+            encoder.encodeQueueSize > 0
+          ) {
+            await withTimeout(encoder.flush(), 10_000, "video encoder flush");
+            if (cancelledRef.current || encodeError) break;
           }
+
+          await withTimeout(
+            bridge.setSlide(step.slideIndex, stepIdx + 1),
+            8_000,
+            `slide ${step.slideIndex + 1} mount`,
+          );
+          if (cancelledRef.current || encodeError) break;
+
+          await withTimeout(
+            bridge.waitForAssets(),
+            10_000,
+            `slide ${step.slideIndex + 1} assets`,
+          );
+          if (cancelledRef.current || encodeError) break;
+
+          // Fresh modern-screenshot context per slide prevents stale image/DOM
+          // cache leaks across slide transitions while reusing frozen font CSS.
+          let activeMsContext = await buildScreenshotContext();
+          if (cancelledRef.current || encodeError) break;
 
           // Warm up initial WebGL shaders & layout effects for Frame 0 of this slide
           bridge.step(1);
@@ -697,176 +898,226 @@ export function useVideoExport({
           let cachedDomCanvas: HTMLCanvasElement | null = null;
           let staticCanvasStreak = 0;
 
-          for (let f = 0; f < stepFrames; f++) {
-            if (cancelledRef.current || encodeError) break;
+          try {
+            for (let f = 0; f < stepFrames; f++) {
+              if (cancelledRef.current || encodeError) break;
 
-            if (f > 0) {
-              bridge.step(frameDeltaMs);
-              await immediate.yieldTick();
-            }
-
-            // Layer 1: Slide background color + GPU WebGL2 GradientWaves canvas
-            const bgColor = bridge.getBackgroundColor();
-            outputCtx.fillStyle = bgColor;
-            outputCtx.fillRect(0, 0, encW, encH);
-
-            const bgCanvases = bridge.getBackgroundCanvases();
-            currentSlideHasBgCanvas = bgCanvases.length > 0;
-            for (const bg of bgCanvases) {
-              if (bg.canvas.width > 0 && bg.canvas.height > 0) {
-                outputCtx.drawImage(
-                  bg.canvas,
-                  bg.left * scaleX,
-                  bg.top * scaleY,
-                  bg.width * scaleX,
-                  bg.height * scaleY,
-                );
+              if (f > 0) {
+                bridge.step(frameDeltaMs);
+                await immediate.yieldTick();
               }
-            }
 
-            // Layer 2A: Main foreground DOM with static-frame caching
-            const domSig = bridge.getDomVisualSignature();
-            const sigUnchanged =
-              cachedDomCanvas !== null && domSig.key === lastDomSigKey;
+              // Layer 1: Slide background color + GPU WebGL2 GradientWaves canvas
+              const bgColor = bridge.getBackgroundColor();
+              outputCtx.fillStyle = bgColor;
+              outputCtx.fillRect(0, 0, encW, encH);
 
-            let canReuseDomCache = false;
-            if (sigUnchanged) {
-              if (!domSig.hasVisibleCanvas) {
-                // Pure static DOM frame (e.g. Slide 2 agenda hold, Slide 4 CardSwap hold)
-                canReuseDomCache = true;
-              } else {
-                // Static DOM with background Grainient shader inside cards (Slide 3 hold)
-                staticCanvasStreak += 1;
-                if (staticCanvasStreak % staticCanvasStride !== 0) {
+              const bgCanvases = bridge.getBackgroundCanvases();
+              currentSlideHasBgCanvas = bgCanvases.length > 0;
+              for (const bg of bgCanvases) {
+                if (bg.canvas.width > 0 && bg.canvas.height > 0) {
+                  outputCtx.drawImage(
+                    bg.canvas,
+                    bg.left * scaleX,
+                    bg.top * scaleY,
+                    bg.width * scaleX,
+                    bg.height * scaleY,
+                  );
+                }
+              }
+
+              // Layer 2A: Main foreground DOM with static-frame caching
+              const domSig = bridge.getDomVisualSignature();
+              const sigUnchanged =
+                cachedDomCanvas !== null && domSig.key === lastDomSigKey;
+
+              let canReuseDomCache = false;
+              if (sigUnchanged) {
+                if (!domSig.hasVisibleCanvas) {
+                  // Pure static DOM frame (e.g. Slide 2 agenda hold, Slide 4 CardSwap hold)
                   canReuseDomCache = true;
+                } else {
+                  // Static DOM with background Grainient shader inside cards (Slide 3 hold)
+                  staticCanvasStreak += 1;
+                  if (staticCanvasStreak % staticCanvasStride !== 0) {
+                    canReuseDomCache = true;
+                  }
+                }
+              } else {
+                staticCanvasStreak = 0;
+              }
+
+              if (!canReuseDomCache) {
+                try {
+                  const domCanvas = await withTimeout(
+                    domToCanvas(activeMsContext),
+                    8_000,
+                    `slide ${step.slideIndex + 1} frame ${f + 1} capture`,
+                  );
+                  if (cancelledRef.current || encodeError) {
+                    releaseCanvasMemory(domCanvas);
+                    break;
+                  }
+                  releaseCanvasMemory(cachedDomCanvas);
+                  cachedDomCanvas = domCanvas;
+                  lastDomSigKey = domSig.key;
+
+                  // Freeze embedded @font-face CSS once after first capture so
+                  // modern-screenshot skips scanning document stylesheets on all future frames.
+                  if (!frozenFontCss && activeMsContext.fontCssTexts.size > 0) {
+                    const combinedFontCss = Array.from(
+                      activeMsContext.fontCssTexts.values(),
+                    ).join("\n");
+                    if (combinedFontCss.trim().length > 0) {
+                      frozenFontCss = combinedFontCss;
+                      activeMsContext.font = { cssText: combinedFontCss };
+                    }
+                  }
+                } catch {
+                  // If a single frame capture ever times out, reuse the last valid
+                  // DOM frame instead of stalling the entire export.
+                  if (!cachedDomCanvas) {
+                    activeMsContext = await buildScreenshotContext();
+                  }
                 }
               }
-            } else {
-              staticCanvasStreak = 0;
-            }
 
-            if (!canReuseDomCache) {
-              const domCanvas = await domToCanvas(msContext);
-              if (cancelledRef.current || encodeError) break;
-              cachedDomCanvas = domCanvas;
-              lastDomSigKey = domSig.key;
+              if (cachedDomCanvas) {
+                outputCtx.drawImage(cachedDomCanvas, 0, 0, encW, encH);
+              }
 
-              // Freeze embedded @font-face CSS once after first capture so modern-screenshot
-              // skips scanning all document stylesheets on every subsequent frame.
-              if (!fontsFrozen && msContext.fontCssTexts.size > 0) {
-                const combinedFontCss = Array.from(
-                  msContext.fontCssTexts.values(),
-                ).join("\n");
-                if (combinedFontCss.trim().length > 0) {
-                  msContext.font = { cssText: combinedFontCss };
-                  fontsFrozen = true;
+              // Layer 2B: Native GPU 2D LogoLoop strip compositor (~0.3ms/frame)
+              if (stripScratchCtx) {
+                const strips = bridge.getLogoStrips();
+                for (const strip of strips) {
+                  drawLogoStripLayer(
+                    outputCtx,
+                    strip,
+                    scaleX,
+                    scaleY,
+                    stripScratchCanvas,
+                    stripScratchCtx,
+                  );
                 }
               }
-            }
 
-            if (cachedDomCanvas) {
-              outputCtx.drawImage(cachedDomCanvas, 0, 0, encW, encH);
-            }
-
-            // Layer 2B: Native GPU 2D LogoLoop strip compositor (~0.3ms/frame)
-            if (stripScratchCtx) {
-              const strips = bridge.getLogoStrips();
-              for (const strip of strips) {
-                drawLogoStripLayer(
-                  outputCtx,
-                  strip,
-                  scaleX,
-                  scaleY,
-                  stripScratchCanvas,
-                  stripScratchCtx,
+              // Layer 3: Foreground WebGL2 StickerPeel canvases composited directly with scale & opacity
+              const stickerLayers = bridge.getStickerLayers();
+              for (const sticker of stickerLayers) {
+                outputCtx.save();
+                outputCtx.globalAlpha = Math.max(
+                  0,
+                  Math.min(1, sticker.opacity),
                 );
+                outputCtx.drawImage(
+                  sticker.canvas,
+                  sticker.left * scaleX,
+                  sticker.top * scaleY,
+                  sticker.width * scaleX,
+                  sticker.height * scaleY,
+                );
+                outputCtx.restore();
               }
-            }
 
-            // Layer 3: Foreground WebGL2 StickerPeel canvases composited directly with scale & opacity
-            const stickerLayers = bridge.getStickerLayers();
-            for (const sticker of stickerLayers) {
-              outputCtx.save();
-              outputCtx.globalAlpha = Math.max(0, Math.min(1, sticker.opacity));
-              outputCtx.drawImage(
-                sticker.canvas,
-                sticker.left * scaleX,
-                sticker.top * scaleY,
-                sticker.width * scaleX,
-                sticker.height * scaleY,
-              );
-              outputCtx.restore();
-            }
-
-            // Backpressure guard so hardware/software encoder never overflows memory
-            while (
-              encoder.state === "configured" &&
-              encoder.encodeQueueSize >= 4
-            ) {
-              await sleep(6);
-              if (cancelledRef.current || encodeError) break;
-            }
-            if (cancelledRef.current || encodeError) break;
-
-            const timestampUs = Math.round((globalFrame * 1_000_000) / fps);
-            const keyFrame = globalFrame % keyframeInterval === 0;
-            const vf = new VideoFrame(outputCanvas, {
-              timestamp: timestampUs,
-              duration: frameDurationUs,
-            });
-            encoder.encode(vf, { keyFrame });
-            vf.close();
-
-            globalFrame += 1;
-
-            const nowMs = performance.now();
-            const shouldUpdateUi =
-              f === 0 ||
-              globalFrame === grandTotalFrames ||
-              nowMs - lastUiUpdateMs >= 80;
-
-            if (shouldUpdateUi) {
-              lastUiUpdateMs = nowMs;
-              const pct = Math.min(
-                99,
-                Math.round((globalFrame / grandTotalFrames) * 100),
-              );
-              const elapsedWallSec = (nowMs - renderStartMs) / 1000;
-              const avgSecPerFrame = elapsedWallSec / Math.max(1, globalFrame);
-              const remainingSec = Math.max(
-                0,
-                Math.round(avgSecPerFrame * (grandTotalFrames - globalFrame)),
-              );
-
-              setCurrentFrame(globalFrame);
-              setProgress(pct);
-              setEtaSec(remainingSec);
-
-              if (
-                previewCtx &&
-                (f === 0 ||
-                  globalFrame === 1 ||
-                  globalFrame % previewStride === 0)
+              // Backpressure guard with stall detection so encoder never deadlocks
+              let queueWaitStartMs = 0;
+              while (
+                encoder.state === "configured" &&
+                encoder.encodeQueueSize >= 4
               ) {
-                previewCtx.drawImage(
-                  outputCanvas,
-                  0,
-                  0,
-                  previewWidth,
-                  previewHeight,
+                if (queueWaitStartMs === 0) {
+                  queueWaitStartMs = performance.now();
+                } else if (performance.now() - queueWaitStartMs > 4_000) {
+                  await withTimeout(
+                    encoder.flush(),
+                    10_000,
+                    "stalled encoder drain",
+                  );
+                  queueWaitStartMs = 0;
+                  break;
+                }
+                await sleep(6);
+                if (cancelledRef.current || encodeError) break;
+              }
+              if (cancelledRef.current || encodeError) break;
+
+              if (encoder.state !== "configured") {
+                throw new Error(
+                  "Video encoder stopped unexpectedly while rendering.",
                 );
-                setPreviewUrl(previewCanvas.toDataURL("image/jpeg", 0.72));
               }
 
-              if (typeof document !== "undefined") {
-                const filled = Math.round((pct / 100) * 8);
-                const bar = "▰".repeat(filled) + "▱".repeat(8 - filled);
-                document.title = `${bar} ${pct}% · Rendering MP4`;
+              const timestampUs = Math.round((globalFrame * 1_000_000) / fps);
+              // Force a clean keyframe on frame 0 of every slide and every 2 seconds
+              const keyFrame =
+                f === 0 || globalFrame % keyframeInterval === 0;
+              const vf = new VideoFrame(outputCanvas, {
+                timestamp: timestampUs,
+                duration: frameDurationUs,
+              });
+              try {
+                encoder.encode(vf, { keyFrame });
+              } finally {
+                vf.close();
               }
 
-              // Yield to browser paint & Cancel button events without 4ms per-frame penalty
-              await sleep(0);
+              globalFrame += 1;
+
+              const nowMs = performance.now();
+              const shouldUpdateUi =
+                f === 0 ||
+                globalFrame === grandTotalFrames ||
+                nowMs - lastUiUpdateMs >= 80;
+
+              if (shouldUpdateUi) {
+                lastUiUpdateMs = nowMs;
+                const pct = Math.min(
+                  99,
+                  Math.round((globalFrame / grandTotalFrames) * 100),
+                );
+                const elapsedWallSec = (nowMs - renderStartMs) / 1000;
+                const avgSecPerFrame =
+                  elapsedWallSec / Math.max(1, globalFrame);
+                const remainingSec = Math.max(
+                  0,
+                  Math.round(
+                    avgSecPerFrame * (grandTotalFrames - globalFrame),
+                  ),
+                );
+
+                setCurrentFrame(globalFrame);
+                setProgress(pct);
+                setEtaSec(remainingSec);
+
+                if (
+                  previewCtx &&
+                  (f === 0 ||
+                    globalFrame === 1 ||
+                    globalFrame % previewStride === 0)
+                ) {
+                  previewCtx.drawImage(
+                    outputCanvas,
+                    0,
+                    0,
+                    previewWidth,
+                    previewHeight,
+                  );
+                  setPreviewUrl(previewCanvas.toDataURL("image/jpeg", 0.72));
+                }
+
+                if (typeof document !== "undefined") {
+                  const filled = Math.round((pct / 100) * 8);
+                  const bar = "▰".repeat(filled) + "▱".repeat(8 - filled);
+                  document.title = `${bar} ${pct}% · Rendering MP4`;
+                }
+
+                // Yield to browser paint & Cancel button events without 4ms per-frame penalty
+                await sleep(0);
+              }
             }
+          } finally {
+            releaseCanvasMemory(cachedDomCanvas);
+            cachedDomCanvas = null;
           }
         }
 
@@ -876,7 +1127,7 @@ export function useVideoExport({
         // 5. Flush encoder & finalize MP4
         setStatus("processing");
         if (encoder.state === "configured") {
-          await encoder.flush();
+          await withTimeout(encoder.flush(), 15_000, "final MP4 flush");
           encoder.close();
           encoder = null;
         }
@@ -887,6 +1138,9 @@ export function useVideoExport({
         }
 
         muxer.finalize();
+        releaseCanvasMemory(outputCanvas);
+        releaseCanvasMemory(stripScratchCanvas);
+        releaseCanvasMemory(previewCanvas);
         const blob = new Blob([target.buffer], { type: "video/mp4" });
         const url = URL.createObjectURL(blob);
         urlRef.current = url;

@@ -97,6 +97,7 @@ interface TrackedAnimation {
 
 interface VirtualClockController {
   step: (deltaMs: number) => void;
+  flushDueTimers: () => void;
   resetClock: () => void;
   nativeSetTimeout: typeof window.setTimeout;
   nativeClearTimeout: typeof window.clearTimeout;
@@ -418,6 +419,9 @@ export function installExportEnvironment(scale: number): VirtualClockController 
       drainDueTimers(targetTime);
       flushAnimationFrames(virtualNow);
       syncDocumentAnimations();
+    },
+    flushDueTimers() {
+      drainDueTimers(virtualNow);
     },
     resetClock() {
       // Advance slightly to avoid timestamp=0 edge cases on new slides while keeping monotonic virtual time

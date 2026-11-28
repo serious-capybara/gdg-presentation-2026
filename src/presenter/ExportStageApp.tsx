@@ -46,9 +46,11 @@ export default function ExportStageApp() {
   const stageRef = useRef<HTMLDivElement | null>(null);
   const [active, setActive] = useState<ActiveSlideState | null>(null);
 
+  const activeRef = useRef<ActiveSlideState | null>(null);
   const pendingResolveRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
+    activeRef.current = active;
     if (pendingResolveRef.current) {
       const resolve = pendingResolveRef.current;
       pendingResolveRef.current = null;
@@ -73,13 +75,30 @@ export default function ExportStageApp() {
         }
       });
 
+    const withNativeTimeout = <T,>(
+      promise: Promise<T>,
+      timeoutMs: number,
+    ): Promise<void> =>
+      new Promise<void>((resolve) => {
+        let settled = false;
+        let timerId: number | undefined;
+        const finish = () => {
+          if (settled) return;
+          settled = true;
+          if (timerId !== undefined && clock) {
+            clock.nativeClearTimeout(timerId);
+          }
+          resolve();
+        };
+        if (clock) {
+          timerId = clock.nativeSetTimeout(finish, timeoutMs);
+        }
+        promise.then(finish, finish);
+      });
+
     const waitForAssets = async () => {
       if (document.fonts?.ready) {
-        try {
-          await document.fonts.ready;
-        } catch {
-          /* ignore */
-        }
+        await withNativeTimeout(document.fonts.ready, 2000);
       }
 
       const stage = stageRef.current;
@@ -88,12 +107,21 @@ export default function ExportStageApp() {
       const imgs = Array.from(stage.querySelectorAll("img"));
       await Promise.all(
         imgs.map(async (img) => {
+          // Force eager loading so off-screen marquee/carousel images inside
+          // the hidden export iframe never stall img.decode() indefinitely.
+          if (img.loading === "lazy") {
+            img.loading = "eager";
+          }
           if (!img.complete) {
             await new Promise<void>((resolve) => {
               let settled = false;
+              let timerId: number | undefined;
               const done = () => {
                 if (settled) return;
                 settled = true;
+                if (timerId !== undefined && clock) {
+                  clock.nativeClearTimeout(timerId);
+                }
                 img.removeEventListener("load", done);
                 img.removeEventListener("error", done);
                 resolve();
@@ -101,16 +129,16 @@ export default function ExportStageApp() {
               img.addEventListener("load", done, { once: true });
               img.addEventListener("error", done, { once: true });
               if (clock) {
-                clock.nativeSetTimeout(done, 4000);
+                timerId = clock.nativeSetTimeout(done, 3500);
               }
             });
           }
-          if (typeof img.decode === "function") {
-            try {
-              await img.decode();
-            } catch {
-              /* SVG or already decoded */
-            }
+          if (
+            img.complete &&
+            img.naturalWidth > 0 &&
+            typeof img.decode === "function"
+          ) {
+            await withNativeTimeout(img.decode(), 1500);
           }
         }),
       );
@@ -353,13 +381,38 @@ export default function ExportStageApp() {
       };
     };
 
+    const commitActiveState = (next: ActiveSlideState | null) =>
+      new Promise<void>((resolve) => {
+        let settled = false;
+        let safetyTimer: number | undefined;
+        const finish = () => {
+          if (settled) return;
+          settled = true;
+          if (safetyTimer !== undefined && clock) {
+            clock.nativeClearTimeout(safetyTimer);
+          }
+          resolve();
+        };
+        if (clock) {
+          safetyTimer = clock.nativeSetTimeout(finish, 2500);
+        }
+        pendingResolveRef.current = finish;
+        setActive(next);
+      });
+
     const bridge: ExportStageBridge = {
       ready: true,
-      setSlide: (slideIndex: number, refreshKey: number) => {
-        return new Promise<void>((resolve) => {
-          pendingResolveRef.current = resolve;
-          setActive({ slideIndex, refreshKey });
-        });
+      setSlide: async (slideIndex: number, refreshKey: number) => {
+        // Unmount the outgoing slide first and flush due virtual cleanup timers
+        // so all outgoing WebGL2 contexts (GradientWaves, StickerPeel, Grainient)
+        // are released BEFORE mounting the incoming slide.
+        if (activeRef.current !== null) {
+          await commitActiveState(null);
+          clock?.flushDueTimers();
+          await waitNativeMs(16);
+        }
+        clock?.resetClock();
+        await commitActiveState({ slideIndex, refreshKey });
       },
       step: (deltaMs: number) => {
         clock?.step(deltaMs);

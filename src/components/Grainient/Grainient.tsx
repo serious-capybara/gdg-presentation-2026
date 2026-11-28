@@ -460,6 +460,7 @@ export default function Grainient({
     };
 
     const draw = () => {
+      if (gl.isContextLost()) return;
       const s = settingsRef.current;
       const aspect = view.width / view.height;
       syncPalette();
@@ -597,7 +598,7 @@ export default function Grainient({
 
     const frame = (now: number) => {
       raf = 0;
-      if (!visible || document.hidden) return;
+      if (!visible || document.hidden || gl.isContextLost()) return;
       const s = settingsRef.current;
       const dt = last ? clamp((now - last) / 1000, 0.001, 0.05) : 1 / 60;
       last = now;
@@ -621,11 +622,12 @@ export default function Grainient({
     };
 
     function wake() {
-      if (!raf && visible && !document.hidden)
+      if (!raf && visible && !document.hidden && gl && !gl.isContextLost())
         raf = requestAnimationFrame(frame);
     }
 
     const resize = () => {
+      if (gl.isContextLost()) return;
       const s = settingsRef.current;
       view.width = Math.max(1, container.clientWidth);
       view.height = Math.max(1, container.clientHeight);
@@ -705,6 +707,14 @@ export default function Grainient({
       wake();
     };
 
+    const onContextLost = (event: Event) => {
+      event.preventDefault();
+      if (raf) {
+        cancelAnimationFrame(raf);
+        raf = 0;
+      }
+    };
+
     const resizeObserver = new ResizeObserver(resize);
     resizeObserver.observe(container);
     const intersection = new IntersectionObserver((entries) => {
@@ -715,6 +725,7 @@ export default function Grainient({
       }
     });
     intersection.observe(container);
+    canvas.addEventListener("webglcontextlost", onContextLost);
     window.addEventListener("pointermove", onPointerMove, { passive: true });
     window.addEventListener("pointerdown", onPointerDown, { passive: true });
     document.documentElement.addEventListener("pointerleave", onPointerLeave);
@@ -727,6 +738,7 @@ export default function Grainient({
       wakeRef.current = null;
       resizeObserver.disconnect();
       intersection.disconnect();
+      canvas.removeEventListener("webglcontextlost", onContextLost);
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("pointerdown", onPointerDown);
       document.documentElement.removeEventListener(
@@ -734,13 +746,20 @@ export default function Grainient({
         onPointerLeave,
       );
       document.removeEventListener("visibilitychange", onVisibility);
-      gl.deleteTexture(target);
-      gl.deleteFramebuffer(buffer);
-      gl.deleteVertexArray(vao);
-      gl.deleteProgram(field.program);
-      gl.deleteProgram(composite.program);
-      if (!canvas.isConnected)
-        gl.getExtension("WEBGL_lose_context")?.loseContext();
+      if (!gl.isContextLost()) {
+        gl.deleteTexture(target);
+        gl.deleteFramebuffer(buffer);
+        gl.deleteVertexArray(vao);
+        gl.deleteProgram(field.program);
+        gl.deleteProgram(composite.program);
+      }
+      // Defer context release past React StrictMode double-invoke while ensuring
+      // real unmounts free WebGL2 contexts immediately to prevent 16-context eviction.
+      window.setTimeout(() => {
+        if (!canvas.isConnected && !gl.isContextLost()) {
+          gl.getExtension("WEBGL_lose_context")?.loseContext();
+        }
+      }, 0);
     };
   }, []);
 

@@ -1,3 +1,4 @@
+import { useState } from "react";
 import "glisse/styles.css";
 import {
   usePresenter,
@@ -24,6 +25,7 @@ const emptyCanvas = (
 
 export default function App() {
   const presenter = usePresenter({ total: slides.length });
+  const [isExporting, setIsExporting] = useState(false);
 
   return (
     <div className="presentation-canvas relative w-full h-screen flex flex-col overflow-hidden">
@@ -42,19 +44,22 @@ export default function App() {
 
       {/* Desktop / laptop presentation */}
       <div className="hidden md:flex flex-1 min-h-0 w-full h-full flex-col">
-        <div className="relative flex-1 min-h-0 w-full h-full">
-          <SlideView
-            slides={slides}
-            current={presenter.current}
-            refreshKey={presenter.refreshKey}
-            aspectRatio={presenter.aspectRatio}
-            emptyContent={emptyCanvas}
-          />
+        <div className="relative flex-1 min-h-0 w-full h-full bg-[#060a14]">
+          {!isExporting && (
+            <SlideView
+              slides={slides}
+              current={presenter.current}
+              refreshKey={presenter.refreshKey}
+              aspectRatio={presenter.aspectRatio}
+              emptyContent={emptyCanvas}
+            />
+          )}
         </div>
 
         <PresenterControls
           presenter={presenter}
           slides={slides}
+          onExportBusyChange={setIsExporting}
           className="fixed bottom-8 right-8 z-50"
         />
       </div>
