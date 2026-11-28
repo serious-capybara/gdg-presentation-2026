@@ -66,6 +66,15 @@ const DEFAULT_LABELS: Record<RefineStatus, string> = {
 };
 const ACTIVE = new Set<RefineStatus>(["queued", "generating", "refining"]);
 
+interface LevelSource {
+  source: HTMLCanvasElement | HTMLImageElement;
+  sx: number;
+  sy: number;
+  sw: number;
+  sh: number;
+  sharp: boolean;
+}
+
 interface SimState {
   p: number;
   raf: number;
@@ -73,10 +82,39 @@ interface SimState {
   key: string;
   w: number;
   h: number;
-  levels: HTMLCanvasElement[];
+  levels: LevelSource[];
   glint: CanvasGradient | null;
   sent: boolean;
 }
+
+const releaseLevels = (s: SimState) => {
+  for (const lvl of s.levels) {
+    if (lvl.source instanceof HTMLCanvasElement) {
+      lvl.source.width = 0;
+      lvl.source.height = 0;
+    }
+  }
+  s.levels = [];
+  s.key = "";
+  s.glint = null;
+};
+
+const drawLevelSlice = (
+  ctx: CanvasRenderingContext2D,
+  lvl: LevelSource,
+  dstW: number,
+  dstH: number,
+  y0 = 0,
+  h0 = dstH,
+) => {
+  ctx.imageSmoothingEnabled = lvl.sharp;
+  if (lvl.sharp) {
+    ctx.imageSmoothingQuality = "high";
+  }
+  const srcY = lvl.sy + (y0 / dstH) * lvl.sh;
+  const srcH = (h0 / dstH) * lvl.sh;
+  ctx.drawImage(lvl.source, lvl.sx, srcY, lvl.sw, srcH, 0, y0, dstW, h0);
+};
 
 const build = (
   s: SimState,
@@ -88,7 +126,8 @@ const build = (
   const W = Math.max(1, Math.round(rect.width * dpr));
   const H = Math.max(1, Math.round(rect.height * dpr));
   const key = `${img.currentSrc}|${W}x${H}`;
-  if (s.key === key) return;
+  if (s.key === key && s.levels.length > 0) return;
+  releaseLevels(s);
   s.key = key;
   s.w = W;
   s.h = H;
@@ -118,18 +157,12 @@ const build = (
     }
   }
   s.glint = glint;
-  s.levels = LEVELS.map((block) => {
+  // Store only compact native-block canvases (a few KB total instead of 9 full-res canvases)
+  // and sample the original <img> directly for the final sharp pass.
+  s.levels = LEVELS.map((block): LevelSource => {
     const b = block === 1 ? 1 : Math.max(2, Math.round(block * dpr));
-    const full = document.createElement("canvas");
-    full.width = W;
-    full.height = H;
-    const fc = full.getContext("2d");
-    if (!fc) return full;
     if (b === 1) {
-      fc.imageSmoothingEnabled = true;
-      fc.imageSmoothingQuality = "high";
-      fc.drawImage(img, sx, sy, sw, sh, 0, 0, W, H);
-      return full;
+      return { source: img, sx, sy, sw, sh, sharp: true };
     }
     const small = document.createElement("canvas");
     small.width = Math.max(1, Math.round(W / b));
@@ -140,9 +173,14 @@ const build = (
       sc.imageSmoothingQuality = "high";
       sc.drawImage(img, sx, sy, sw, sh, 0, 0, small.width, small.height);
     }
-    fc.imageSmoothingEnabled = false;
-    fc.drawImage(small, 0, 0, W, H);
-    return full;
+    return {
+      source: small,
+      sx: 0,
+      sy: 0,
+      sw: small.width,
+      sh: small.height,
+      sharp: false,
+    };
   });
 };
 
@@ -227,7 +265,7 @@ export default function RefineFrame({
     }
     const dt = Math.min(0.05, s.last ? (now - s.last) / 1000 : 0.016);
     s.last = now;
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const dpr = Math.min(1.25, window.devicePixelRatio || 1);
     build(s, canvas, img, dpr);
     const n = s.levels.length - 1;
     const target = TARGET[c.status] ?? s.p;
@@ -237,18 +275,19 @@ export default function RefineFrame({
     else if (target - s.p <= step) s.p = target;
     else s.p += step;
     const ctx = canvas.getContext("2d");
-    if (ctx) {
+    if (ctx && n >= 0) {
       const L = s.p * n;
       const i = Math.min(n, Math.floor(L + 1e-6));
       const frac = L - i;
       ctx.globalAlpha = 1;
-      ctx.drawImage(s.levels[i], 0, 0);
+      drawLevelSlice(ctx, s.levels[i], s.w, s.h);
       if (i < n && frac > 0) {
         const edge = EDGE * dpr;
         const front = frac * (s.h + edge) - edge / 2;
         const top = Math.max(0, Math.floor(front - edge / 2));
-        if (top > 0)
-          ctx.drawImage(s.levels[i + 1], 0, 0, s.w, top, 0, 0, s.w, top);
+        if (top > 0) {
+          drawLevelSlice(ctx, s.levels[i + 1], s.w, s.h, 0, top);
+        }
         const sh = edge / STRIPS;
         for (let k = 0; k < STRIPS; k += 1) {
           const y = front - edge / 2 + k * sh;
@@ -257,8 +296,9 @@ export default function RefineFrame({
           ctx.globalAlpha = t * t * (3 - 2 * t);
           const y0 = Math.max(0, y);
           const h0 = Math.min(s.h, y + sh) - y0;
-          if (h0 > 0)
-            ctx.drawImage(s.levels[i + 1], 0, y0, s.w, h0, 0, y0, s.w, h0);
+          if (h0 > 0) {
+            drawLevelSlice(ctx, s.levels[i + 1], s.w, s.h, y0, h0);
+          }
         }
         ctx.globalAlpha = 1;
         if (c.sweep && !c.reduce && s.glint && front > 0 && front < s.h) {
@@ -279,7 +319,14 @@ export default function RefineFrame({
     const keep =
       (!c.reduce && ACTIVE.has(c.status)) || Math.abs(target - s.p) > 0.0005;
     s.raf = keep ? requestAnimationFrame(rafTick) : 0;
-    if (!keep) s.last = 0;
+    if (!keep) {
+      s.last = 0;
+      if (done) {
+        releaseLevels(s);
+        canvas.width = 0;
+        canvas.height = 0;
+      }
+    }
   }, []);
 
   const wake = useCallback(() => {
@@ -320,9 +367,15 @@ export default function RefineFrame({
 
   useEffect(() => {
     const s = sim.current;
+    const canvas = canvasRef.current;
     return () => {
       cancelAnimationFrame(s.raf);
       s.raf = 0;
+      releaseLevels(s);
+      if (canvas) {
+        canvas.width = 0;
+        canvas.height = 0;
+      }
     };
   }, []);
 

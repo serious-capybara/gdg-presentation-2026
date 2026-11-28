@@ -13,9 +13,14 @@ const EASE_IN_OUT = [0.65, 0, 0.35, 1] as const;
 const EASE_IN = [0.55, 0, 0.9, 0.45] as const;
 const INSTANT: Transition = { duration: 0 };
 
-const PIECE_STYLE = {
+const PIECE_STYLE_ACTIVE = {
   display: "inline-block",
   willChange: "transform, filter, opacity",
+} as const;
+
+const PIECE_STYLE_SETTLED = {
+  display: "inline-block",
+  willChange: "auto",
 } as const;
 
 const blurTo = (px: number) => `blur(${Math.max(0, px)}px)`;
@@ -214,6 +219,7 @@ export default function BlurText({
         : "from",
   );
   const settledRef = useRef(phase === "rest");
+  const [isSettled, setIsSettled] = useState(phase === "rest");
   const completeRef = useRef(onAnimationComplete);
   useEffect(() => {
     completeRef.current = onAnimationComplete;
@@ -268,19 +274,20 @@ export default function BlurText({
     if (phase === "in") {
       timer = window.setTimeout(() => {
         settledRef.current = true;
+        setIsSettled(true);
         completeRef.current?.();
         if (loop) {
-          timer = window.setTimeout(
-            () => setPhase("out"),
-            Math.max(0, loopDelay) * 1000,
-          );
+          timer = window.setTimeout(() => {
+            setIsSettled(false);
+            setPhase("out");
+          }, Math.max(0, loopDelay) * 1000);
         }
       }, inTotal);
     } else if (phase === "rest" && loop) {
-      timer = window.setTimeout(
-        () => setPhase("out"),
-        Math.max(0, loopDelay) * 1000,
-      );
+      timer = window.setTimeout(() => {
+        setIsSettled(false);
+        setPhase("out");
+      }, Math.max(0, loopDelay) * 1000);
     } else if (phase === "out") {
       timer = window.setTimeout(() => setPhase("in"), outTotal);
     }
@@ -290,6 +297,7 @@ export default function BlurText({
   const replay = () => {
     if (phase === "out" || phase === "from") return;
     settledRef.current = false;
+    setIsSettled(false);
     setPhase("out");
   };
 
@@ -349,7 +357,7 @@ export default function BlurText({
           return (
             <motion.span
               key={index}
-              style={PIECE_STYLE}
+              style={isSettled ? PIECE_STYLE_SETTLED : PIECE_STYLE_ACTIVE}
               initial={trigger === "hover" || trigger === "click" ? false : fx.from}
               animate={target}
               transition={transition}

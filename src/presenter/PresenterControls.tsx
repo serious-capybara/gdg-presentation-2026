@@ -1,4 +1,12 @@
-import { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import {
+  lazy,
+  Suspense,
+  useState,
+  useEffect,
+  useCallback,
+  useMemo,
+  useRef,
+} from "react";
 import { Button, Glass } from "glisse";
 import {
   CaretLeftIcon,
@@ -11,12 +19,17 @@ import {
   FullscreenIcon,
   SettingsIcon,
 } from "@coolicons/react/line";
-import { SettingsModal } from "./SettingsModal";
-import { ExportModal } from "./ExportModal";
 import { useWorkflow } from "./useWorkflow";
 import { useVideoExport } from "./useVideoExport";
 import { useKeyboardNav, type ResolvedStickyTarget } from "./useKeyboardNav";
 import type { AspectRatioMode, Slide, UsePresenterReturn } from "./types";
+
+const SettingsModal = lazy(() =>
+  import("./SettingsModal").then((m) => ({ default: m.SettingsModal })),
+);
+const ExportModal = lazy(() =>
+  import("./ExportModal").then((m) => ({ default: m.ExportModal })),
+);
 
 interface PresenterControlsProps {
   presenter: UsePresenterReturn;
@@ -302,38 +315,46 @@ export function PresenterControls({
         </Glass>
       </nav>
 
-      <SettingsModal
-        open={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
-        onOpenExport={() => setExportOpen(true)}
-        slides={slides}
-        workflows={workflow.workflows}
-        activeWorkflowId={workflow.activeWorkflowId}
-        rules={workflow.rules}
-        stickyBindings={workflow.stickyBindings}
-        onAddWorkflow={workflow.addWorkflow}
-        onRenameWorkflow={workflow.renameWorkflow}
-        onRemoveWorkflow={workflow.removeWorkflow}
-        onSelectWorkflow={workflow.selectWorkflow}
-        onAddRule={workflow.addRule}
-        onUpdateRule={workflow.updateRule}
-        onMoveRule={workflow.moveRule}
-        onRemoveRule={workflow.removeRule}
-        onAddStickyBinding={workflow.addStickyBinding}
-        onRemoveStickyBinding={workflow.removeStickyBinding}
-        onImportWorkflows={workflow.importWorkflows}
-      />
+      {settingsOpen && (
+        <Suspense fallback={null}>
+          <SettingsModal
+            open={settingsOpen}
+            onClose={() => setSettingsOpen(false)}
+            onOpenExport={() => setExportOpen(true)}
+            slides={slides}
+            workflows={workflow.workflows}
+            activeWorkflowId={workflow.activeWorkflowId}
+            rules={workflow.rules}
+            stickyBindings={workflow.stickyBindings}
+            onAddWorkflow={workflow.addWorkflow}
+            onRenameWorkflow={workflow.renameWorkflow}
+            onRemoveWorkflow={workflow.removeWorkflow}
+            onSelectWorkflow={workflow.selectWorkflow}
+            onAddRule={workflow.addRule}
+            onUpdateRule={workflow.updateRule}
+            onMoveRule={workflow.moveRule}
+            onRemoveRule={workflow.removeRule}
+            onAddStickyBinding={workflow.addStickyBinding}
+            onRemoveStickyBinding={workflow.removeStickyBinding}
+            onImportWorkflows={workflow.importWorkflows}
+          />
+        </Suspense>
+      )}
 
-      <ExportModal
-        open={exportOpen}
-        onClose={() => setExportOpen(false)}
-        onOpenSettings={() => setSettingsOpen(true)}
-        workflows={workflow.workflows}
-        activeWorkflowId={workflow.activeWorkflowId}
-        currentAspectRatio={aspectRatio}
-        totalSlides={slides.length}
-        exportState={videoExport}
-      />
+      {exportOpen && (
+        <Suspense fallback={null}>
+          <ExportModal
+            open={exportOpen}
+            onClose={() => setExportOpen(false)}
+            onOpenSettings={() => setSettingsOpen(true)}
+            workflows={workflow.workflows}
+            activeWorkflowId={workflow.activeWorkflowId}
+            currentAspectRatio={aspectRatio}
+            totalSlides={slides.length}
+            exportState={videoExport}
+          />
+        </Suspense>
+      )}
     </>
   );
 }

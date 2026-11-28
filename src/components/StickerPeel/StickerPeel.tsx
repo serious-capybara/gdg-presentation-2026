@@ -4,10 +4,10 @@ import { useEffect, useRef } from "react";
 import type { CSSProperties, HTMLAttributes } from "react";
 import "./StickerPeel.css";
 
-const GRID = 96;
+const GRID = 36;
 const PAD = 0.18;
 const MAX_TEXTURE = 1024;
-const MASK_SIZE = 96;
+const MASK_SIZE = 72;
 const LIGHT_HEIGHT = 260;
 const FINISHES = { gloss: 0, matte: 1, holo: 2 } as const;
 let stack = 1;
@@ -30,6 +30,7 @@ export interface StickerPeelProps
   shadowIntensity?: number;
   followPointer?: boolean;
   draggable?: boolean;
+  interactive?: boolean;
   swing?: number;
   friction?: number;
   bounce?: number;
@@ -360,6 +361,7 @@ interface StickerSettings {
   shadow: number;
   followPointer: boolean;
   draggable: boolean;
+  interactive: boolean;
   swing: number;
   friction: number;
   bounce: number;
@@ -385,6 +387,7 @@ export default function StickerPeel({
   shadowIntensity = 0.6,
   followPointer = true,
   draggable = true,
+  interactive = true,
   swing = 1,
   friction = 0.5,
   bounce = 0.35,
@@ -417,6 +420,7 @@ export default function StickerPeel({
     shadow: clamp(shadowIntensity, 0, 1),
     followPointer,
     draggable,
+    interactive,
     swing: clamp(swing, 0, 3),
     friction: clamp(friction, 0, 1),
     bounce: clamp(bounce, 0, 1),
@@ -533,9 +537,10 @@ export default function StickerPeel({
     const scratchContext = scratch.getContext("2d", {
       willReadFrequently: true,
     });
-    const probe = document
-      .createElement("canvas")
-      .getContext("2d", { willReadFrequently: true });
+    const probeCanvas = document.createElement("canvas");
+    probeCanvas.width = 1;
+    probeCanvas.height = 1;
+    const probe = probeCanvas.getContext("2d", { willReadFrequently: true });
     const colorCache = new Map<string, [number, number, number]>();
     const parse = (value: string): [number, number, number] => {
       const key = String(value);
@@ -667,7 +672,10 @@ export default function StickerPeel({
 
     const applyLayout = () => {
       const s = settingsRef.current;
-      view.ratio = Math.min(s.dpr || window.devicePixelRatio || 1, 2);
+      const isExportMode =
+        document.documentElement.getAttribute("data-export-mode") === "true";
+      const maxRatio = isExportMode ? 2 : 1.5;
+      view.ratio = Math.min(s.dpr || window.devicePixelRatio || 1, maxRatio);
       bounds.width = Math.max(1, parent.clientWidth);
       bounds.height = Math.max(1, parent.clientHeight);
       const h = getHeight();
@@ -722,9 +730,20 @@ export default function StickerPeel({
         if (!alive || loadedSrc !== src || !scratchContext) return;
         const iw = image.naturalWidth || 1;
         const ih = image.naturalHeight || 1;
+        const sNow = settingsRef.current;
+        const isExportMode =
+          document.documentElement.getAttribute("data-export-mode") === "true";
+        // Size WebGL texture to actual sticker resolution (2x oversampled, min 256px)
+        // instead of always allocating 1024x1024 (16x VRAM savings on small stickers).
+        const texBudget = isExportMode
+          ? MAX_TEXTURE
+          : Math.min(
+              MAX_TEXTURE,
+              Math.max(256, Math.ceil(sNow.width * Math.max(view.ratio, 1.5) * 2.2)),
+            );
         const fit = Math.min(
           1,
-          MAX_TEXTURE / (Math.max(iw, ih) * (1 + 2 * PAD)),
+          texBudget / (Math.max(iw, ih) * (1 + 2 * PAD)),
         );
         const w = Math.max(1, Math.round(iw * fit));
         const h = Math.max(1, Math.round(ih * fit));
@@ -804,6 +823,9 @@ export default function StickerPeel({
         sticker.maskH = maskH;
         sticker.hull = convexHull(points);
         sticker.ready = true;
+        // Free temporary 2D rasterization buffer immediately after GPU upload
+        scratch.width = 0;
+        scratch.height = 0;
         layout();
         wake();
       };
@@ -1235,14 +1257,17 @@ export default function StickerPeel({
       }
     });
     intersection.observe(parent);
-    window.addEventListener("pointermove", onPointerMove, { passive: true });
-    document.documentElement.addEventListener("pointerleave", onLeaveWindow);
+    const isInteractive = settingsRef.current.interactive;
+    if (isInteractive) {
+      window.addEventListener("pointermove", onPointerMove, { passive: true });
+      document.documentElement.addEventListener("pointerleave", onLeaveWindow);
+      hit.addEventListener("pointermove", onHitMove);
+      hit.addEventListener("pointerleave", onHitLeave);
+      hit.addEventListener("pointerdown", onHitDown);
+      hit.addEventListener("pointerup", onHitUp);
+      hit.addEventListener("pointercancel", onHitUp);
+    }
     document.addEventListener("visibilitychange", onVisibility);
-    hit.addEventListener("pointermove", onHitMove);
-    hit.addEventListener("pointerleave", onHitLeave);
-    hit.addEventListener("pointerdown", onHitDown);
-    hit.addEventListener("pointerup", onHitUp);
-    hit.addEventListener("pointercancel", onHitUp);
     load(settingsRef.current.imageSrc);
     layout();
     wakeRef.current = () => {
@@ -1257,17 +1282,23 @@ export default function StickerPeel({
       wakeRef.current = null;
       resizeObserver.disconnect();
       intersection.disconnect();
-      window.removeEventListener("pointermove", onPointerMove);
-      document.documentElement.removeEventListener(
-        "pointerleave",
-        onLeaveWindow,
-      );
+      if (isInteractive) {
+        window.removeEventListener("pointermove", onPointerMove);
+        document.documentElement.removeEventListener(
+          "pointerleave",
+          onLeaveWindow,
+        );
+        hit.removeEventListener("pointermove", onHitMove);
+        hit.removeEventListener("pointerleave", onHitLeave);
+        hit.removeEventListener("pointerdown", onHitDown);
+        hit.removeEventListener("pointerup", onHitUp);
+        hit.removeEventListener("pointercancel", onHitUp);
+      }
       document.removeEventListener("visibilitychange", onVisibility);
-      hit.removeEventListener("pointermove", onHitMove);
-      hit.removeEventListener("pointerleave", onHitLeave);
-      hit.removeEventListener("pointerdown", onHitDown);
-      hit.removeEventListener("pointerup", onHitUp);
-      hit.removeEventListener("pointercancel", onHitUp);
+      scratch.width = 0;
+      scratch.height = 0;
+      probeCanvas.width = 0;
+      probeCanvas.height = 0;
       if (!gl.isContextLost()) {
         gl.deleteTexture(texture);
         targets.forEach((target) => {
@@ -1284,8 +1315,12 @@ export default function StickerPeel({
       // connectivity on the next macrotask to release real unmounts cleanly
       // without breaking React StrictMode's synchronous dev remount.
       window.setTimeout(() => {
-        if (!canvas.isConnected && !gl.isContextLost()) {
-          gl.getExtension("WEBGL_lose_context")?.loseContext();
+        if (!canvas.isConnected) {
+          if (!gl.isContextLost()) {
+            gl.getExtension("WEBGL_lose_context")?.loseContext();
+          }
+          canvas.width = 0;
+          canvas.height = 0;
         }
       }, 0);
     };

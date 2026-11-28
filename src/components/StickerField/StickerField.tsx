@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { AnimatePresence, motion } from "motion/react";
+import { motion } from "motion/react";
 import StickerPeel from "../StickerPeel/StickerPeel";
 import type { StickerFinish } from "../StickerPeel/StickerPeel";
 
@@ -107,15 +107,32 @@ function createInitialSlots(
   });
 }
 
+function getEffectiveStickerCount(requested: number, zoneCount: number): number {
+  let target = requested;
+  if (typeof window !== "undefined") {
+    const isExport =
+      document.documentElement.getAttribute("data-export-mode") === "true";
+    if (!isExport) {
+      const cores = navigator.hardwareConcurrency ?? 8;
+      const mem = (navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 8;
+      if (cores <= 4 || mem <= 4) {
+        target = Math.min(target, 3);
+      }
+    }
+  }
+  return Math.min(target, Math.max(1, zoneCount));
+}
+
 export default function StickerField({
   zones,
   count,
   className = "",
 }: StickerFieldProps) {
+  const effectiveCount = getEffectiveStickerCount(count, zones.length);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [stageSize, setStageSize] = useState({ width: 1280, height: 720 });
   const [slots, setSlots] = useState<SlotState[]>(() =>
-    createInitialSlots(count, zones),
+    createInitialSlots(effectiveCount, zones),
   );
 
   const slotsRef = useRef<SlotState[]>(slots);
@@ -152,7 +169,7 @@ export default function StickerField({
   }, []);
 
   useEffect(() => {
-    const safeCount = Math.min(count, Math.max(1, zones.length));
+    const safeCount = effectiveCount;
     let cancelled = false;
     const timers = new Set<number>();
 
@@ -269,7 +286,7 @@ export default function StickerField({
       timers.forEach((id) => window.clearTimeout(id));
       timers.clear();
     };
-  }, [count, zones.length]);
+  }, [effectiveCount, zones.length]);
 
   // Max size around 6% vw (and bounded relative to vh so tall stickers stay compact)
   const maxDim = Math.round(
@@ -283,74 +300,75 @@ export default function StickerField({
       className={`pointer-events-none absolute inset-0 overflow-hidden ${className}`}
       aria-hidden="true"
     >
-      <AnimatePresence>
-        {slots.map((slot) => {
-          if (!slot.visible) return null;
-          const zone = zones[slot.zoneIndex];
-          if (!zone) return null;
+      {slots.map((slot) => {
+        const zone = zones[slot.zoneIndex];
+        if (!zone) return null;
 
-          const asset = STICKER_ASSETS[slot.assetIndex] ?? STICKER_ASSETS[0];
-          const aspectNormalizedMax =
-            asset.aspect > 1 ? maxDim / asset.aspect : maxDim;
-          const stickerWidth = Math.max(
-            36,
-            Math.round(aspectNormalizedMax * slot.sizeScale),
-          );
-          const stickerHeight = stickerWidth * asset.aspect;
-          const boxSize = Math.ceil(
-            Math.hypot(stickerWidth, stickerHeight) * 1.2 + 96,
-          );
+        const asset = STICKER_ASSETS[slot.assetIndex] ?? STICKER_ASSETS[0];
+        const aspectNormalizedMax =
+          asset.aspect > 1 ? maxDim / asset.aspect : maxDim;
+        const stickerWidth = Math.max(
+          36,
+          Math.round(aspectNormalizedMax * slot.sizeScale),
+        );
+        const stickerHeight = stickerWidth * asset.aspect;
+        const boxSize = Math.ceil(
+          Math.hypot(stickerWidth, stickerHeight) * 1.2 + 96,
+        );
 
-          return (
-            <motion.div
-              key={`${slot.slotId}-${slot.instanceId}`}
-              style={{
-                position: "absolute",
-                left: `${zone.xPct}%`,
-                top: `${zone.yPct}%`,
-                width: boxSize,
-                height: boxSize,
-                marginLeft: -boxSize / 2,
-                marginTop: -boxSize / 2,
-                pointerEvents: "none",
-              }}
-              initial={{ scale: 0, opacity: 0 }}
-              animate={{
-                scale: 1,
-                opacity: 1,
-                transition: {
-                  type: "spring",
-                  stiffness: 380,
-                  damping: 20,
-                  mass: 0.8,
-                },
-              }}
-              exit={{
-                scale: 0,
-                opacity: 0,
-                transition: {
-                  duration: 0.32,
-                  ease: [0.4, 0, 1, 1],
-                },
-              }}
-            >
-              <StickerPeel
-                imageSrc={asset.src}
-                width={stickerWidth}
-                rotate={slot.rotate}
-                finish={slot.finish}
-                peelDirection={slot.peelDirection}
-                peelBackHoverPct={34}
-                peelBackActivePct={44}
-                peelPct={slot.peelPct}
-                lightingIntensity={0.75}
-                shadowIntensity={0.6}
-                intro={false}
-              />
-            </motion.div>
-          );
-        })}
-      </AnimatePresence>
+        return (
+          <motion.div
+            key={slot.slotId}
+            style={{
+              position: "absolute",
+              left: `${zone.xPct}%`,
+              top: `${zone.yPct}%`,
+              width: boxSize,
+              height: boxSize,
+              marginLeft: -boxSize / 2,
+              marginTop: -boxSize / 2,
+              pointerEvents: "none",
+            }}
+            initial={{ scale: 0, opacity: 0 }}
+            animate={
+              slot.visible
+                ? {
+                    scale: 1,
+                    opacity: 1,
+                    transition: {
+                      type: "spring",
+                      stiffness: 380,
+                      damping: 20,
+                      mass: 0.8,
+                    },
+                  }
+                : {
+                    scale: 0,
+                    opacity: 0,
+                    transition: {
+                      duration: 0.32,
+                      ease: [0.4, 0, 1, 1],
+                    },
+                  }
+            }
+          >
+            <StickerPeel
+              imageSrc={asset.src}
+              width={stickerWidth}
+              rotate={slot.rotate}
+              finish={slot.finish}
+              peelDirection={slot.peelDirection}
+              peelBackHoverPct={34}
+              peelBackActivePct={44}
+              peelPct={slot.peelPct}
+              lightingIntensity={0.75}
+              shadowIntensity={0.6}
+              intro={false}
+              interactive={false}
+            />
+          </motion.div>
+        );
+      })}
     </div>
   );
 }

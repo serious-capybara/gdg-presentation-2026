@@ -157,12 +157,20 @@ export default function DepthCarousel<T extends DepthCarouselItem = DepthCarouse
       const az = Math.abs(d);
       const shown = az <= cfg.visibleCards + 0.5;
 
+      let opacity = d < 0 ? Math.max(0, 1 + d) : 1;
+      if (!shown) opacity = 0;
+
+      if (!shown || opacity <= 0.004) {
+        el.style.visibility = "hidden";
+        el.style.opacity = "0";
+        el.style.filter = "none";
+        el.style.pointerEvents = "none";
+        continue;
+      }
+
       const tz = -cfg.depth * d;
       const tx = dir * cfg.spread * d;
       const ry = dir * cfg.tilt * clamp(d, 0, 1);
-
-      let opacity = d < 0 ? Math.max(0, 1 + d) : 1;
-      if (!shown) opacity = 0;
 
       const brightness = Math.max(0.15, 1 - back * cfg.falloff);
       const blurPx =
@@ -171,11 +179,15 @@ export default function DepthCarousel<T extends DepthCarouselItem = DepthCarouse
           : 0;
       const zi = Math.round(2000 - d * 20);
 
+      el.style.visibility = "visible";
       el.style.transform = `translate(-50%, -50%) scale(${sc}) translateX(${tx.toFixed(2)}px) translateZ(${tz.toFixed(2)}px) rotateY(${ry.toFixed(3)}deg)`;
       el.style.opacity = opacity.toFixed(3);
-      el.style.filter = `brightness(${brightness.toFixed(3)}) blur(${blurPx.toFixed(2)}px)`;
+      el.style.filter =
+        blurPx < 0.05 && brightness > 0.995
+          ? "none"
+          : `brightness(${brightness.toFixed(3)}) blur(${blurPx.toFixed(2)}px)`;
       el.style.zIndex = String(zi);
-      el.style.pointerEvents = shown && opacity > 0.05 ? "auto" : "none";
+      el.style.pointerEvents = opacity > 0.05 ? "auto" : "none";
 
       const ov = overlayRefs.current[i];
       if (ov)

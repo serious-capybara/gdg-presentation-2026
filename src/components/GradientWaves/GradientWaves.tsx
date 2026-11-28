@@ -10,7 +10,7 @@ const SWELL_GAIN = 2.8;
 const SWELL_WIDTH = 8;
 const INTRO_SECONDS = 2.6;
 const CAMERA_HEIGHT = 30;
-const QUALITY = { low: 56, medium: 84, high: 120 } as const;
+const QUALITY = { low: 48, medium: 64, high: 96 } as const;
 
 export type GradientWavesQuality = keyof typeof QUALITY;
 
@@ -85,6 +85,7 @@ uniform float uSteps;
 uniform float uStride;
 uniform vec3 uIntro;
 uniform vec3 uSwells[${MAX_SWELLS}];
+uniform int uSwellCount;
 uniform float uSwellWidth;
 out vec4 outColor;
 
@@ -112,15 +113,18 @@ vec3 surface(vec2 xy) {
   float h = (sin(phaseX) + sin(phaseY)) * amp + uHeight;
   float dx = amp * (freq.x * cx * (1.0 + bend) + freq.y * cy * twist);
   float dy = amp * (freq.x * cx * bend + freq.y * cy);
-  for (int k = 0; k < ${MAX_SWELLS}; k++) {
-    vec3 sw = uSwells[k];
-    if (sw.z <= 0.0) continue;
-    float u = (xy.x - sw.x) / uSwellWidth;
-    float v = (xy.y - sw.y) / (uSwellWidth * 3.5);
-    float bump = sw.z * exp(-u * u - v * v);
-    h += bump;
-    dx += bump * (-2.0 * u / uSwellWidth);
-    dy += bump * (-2.0 * v / (uSwellWidth * 3.5));
+  if (uSwellCount > 0) {
+    for (int k = 0; k < ${MAX_SWELLS}; k++) {
+      if (k >= uSwellCount) break;
+      vec3 sw = uSwells[k];
+      if (sw.z <= 0.0) continue;
+      float u = (xy.x - sw.x) / uSwellWidth;
+      float v = (xy.y - sw.y) / (uSwellWidth * 3.5);
+      float bump = sw.z * exp(-u * u - v * v);
+      h += bump;
+      dx += bump * (-2.0 * u / uSwellWidth);
+      dy += bump * (-2.0 * v / (uSwellWidth * 3.5));
+    }
   }
   return vec3(h, dx, dy);
 }
@@ -130,7 +134,7 @@ float march(vec3 origin, vec3 dir) {
   for (int i = 0; i < 128; i++) {
     if (float(i) >= uSteps) break;
     float gap = origin.z + dist * dir.z - surface(origin.xy + dist * dir.xy).x;
-    if (abs(gap) < 0.002 * dist + 0.01) break;
+    if (abs(gap) < 0.003 * dist + 0.015) break;
     dist += uStride * gap;
     if (!(abs(dist) < FAR)) return FAR;
   }
@@ -222,7 +226,12 @@ let probe: CanvasRenderingContext2D | null = null;
 const parseColor = (value: string, fallback: RGB | null): RGB | null => {
   if (value === "transparent") return null;
   if (typeof document === "undefined") return fallback;
-  if (!probe) probe = document.createElement("canvas").getContext("2d");
+  if (!probe) {
+    const c = document.createElement("canvas");
+    c.width = 1;
+    c.height = 1;
+    probe = c.getContext("2d");
+  }
   if (!probe) return fallback;
   probe.fillStyle = "#000000";
   probe.fillStyle = value;
@@ -462,6 +471,7 @@ export default function GradientWaves({
       "uStride",
       "uIntro",
       "uSwells",
+      "uSwellCount",
       "uSwellWidth",
     ];
 
@@ -563,6 +573,8 @@ export default function GradientWaves({
           current.gl.getExtension("WEBGL_lose_context")?.loseContext();
         }
       }
+      current.canvas.width = 0;
+      current.canvas.height = 0;
       current.canvas.remove();
     };
 
@@ -607,13 +619,15 @@ export default function GradientWaves({
       const canvas = document.createElement("canvas");
       canvas.className = CANVAS;
       container.appendChild(canvas);
+      const isExportMode =
+        document.documentElement.getAttribute("data-export-mode") === "true";
       const gl = canvas.getContext("webgl2", {
         alpha: true,
         antialias: false,
         depth: false,
         stencil: false,
         premultipliedAlpha: true,
-        powerPreference: "high-performance",
+        powerPreference: isExportMode ? "high-performance" : "default",
       });
       if (!gl) {
         canvas.remove();
@@ -637,7 +651,15 @@ export default function GradientWaves({
     const fit = () => {
       if (!gpu) return;
       const s = settingsRef.current;
-      const ratio = Math.min(window.devicePixelRatio || 1, s.dpr);
+      const isExportMode =
+        document.documentElement.getAttribute("data-export-mode") === "true";
+      // In live playback, soft raymarched waves upscale cleanly via GPU bilinear
+      // filtering at <= 1x (0.85x on large displays), slashing VRAM & GPU work 4-5x.
+      // Offline MP4 export preserves full native export DPR.
+      const maxLiveRatio = state.cssWidth > 1440 ? 0.85 : 1;
+      const ratio = isExportMode
+        ? Math.min(window.devicePixelRatio || 1, s.dpr)
+        : Math.min(window.devicePixelRatio || 1, s.dpr, maxLiveRatio);
       const width = Math.max(1, Math.round(state.cssWidth * ratio));
       const height = Math.max(1, Math.round(state.cssHeight * ratio));
       if (width === state.width && height === state.height) return;
@@ -732,6 +754,7 @@ export default function GradientWaves({
         swellPeak = Math.max(swellPeak, lift);
       });
       gl.uniform3fv(u.uSwells, swellData);
+      gl.uniform1i(u.uSwellCount, state.swells.length);
       gl.uniform1f(u.uSwellWidth, SWELL_WIDTH);
       gl.uniform1f(
         u.uStride,

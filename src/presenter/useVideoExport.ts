@@ -1,7 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { createContext, destroyContext, domToCanvas } from "modern-screenshot";
 import type { Context as ScreenshotContext } from "modern-screenshot";
-import { ArrayBufferTarget, Muxer } from "mp4-muxer";
 import type {
   ExportStageBridge,
   LogoStripSnapshot,
@@ -593,11 +591,24 @@ export function useVideoExport({
       }
 
       let msContext: ScreenshotContext<HTMLElement> | null = null;
+      let destroyMsContext:
+        | ((ctx: ScreenshotContext<HTMLElement>) => void)
+        | null = null;
       let encoder: VideoEncoder | null = null;
       const immediate = createImmediateYield();
 
       try {
-        const wcConfig = await pickWebCodecsConfig(encW, encH, bitrate, fps);
+        const [
+          wcConfig,
+          { createContext, destroyContext, domToCanvas },
+          { ArrayBufferTarget, Muxer },
+        ] = await Promise.all([
+          pickWebCodecsConfig(encW, encH, bitrate, fps),
+          import("modern-screenshot"),
+          import("mp4-muxer"),
+        ]);
+        destroyMsContext = destroyContext;
+
         if (!wcConfig) {
           throw new Error(
             `No supported MP4 video encoder found for ${encW}×${encH} @ ${fps}fps in this browser.`,
@@ -1161,9 +1172,9 @@ export function useVideoExport({
         }
       } finally {
         immediate.dispose();
-        if (msContext) {
+        if (msContext && destroyMsContext) {
           try {
-            destroyContext(msContext);
+            destroyMsContext(msContext);
           } catch {
             /* ignore */
           }

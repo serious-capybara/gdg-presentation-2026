@@ -1,5 +1,9 @@
 import type { CSSProperties, ReactNode } from "react";
-import { SlideRefreshContext } from "./slideRefreshContext";
+import GradientWaves from "../components/GradientWaves/GradientWaves";
+import {
+  SharedBackdropContext,
+  SlideRefreshContext,
+} from "./slideRefreshContext";
 import type { AspectRatioMode, Slide } from "./types";
 
 interface SlideViewProps {
@@ -58,20 +62,45 @@ export function SlideView({
   }
 
   return (
-    <SlideRefreshContext.Provider value={refreshKey}>
-      <div
-        className={`relative w-full h-full flex items-center justify-center ${
-          aspectRatio !== "auto" ? "bg-black" : ""
-        }`}
-      >
+    <SharedBackdropContext.Provider value={true}>
+      <SlideRefreshContext.Provider value={refreshKey}>
         <div
-          key={slide.id ?? current}
-          style={STAGE_SIZE_STYLES[aspectRatio]}
-          className={`relative overflow-hidden ${className}`}
+          className={`relative w-full h-full flex items-center justify-center ${
+            aspectRatio !== "auto" ? "bg-black" : ""
+          }`}
         >
-          {slide.content}
+          <div
+            style={STAGE_SIZE_STYLES[aspectRatio]}
+            className={`relative overflow-hidden bg-[#060a14] ${className}`}
+          >
+            {/* Persistent WebGL2 backdrop shared across all live slides */}
+            <div className="absolute inset-0">
+              <GradientWaves
+                horizonColor="#1A73E8"
+                waveColor="#34A853"
+                crestColor="#F4B400"
+                backgroundColor="#060a14"
+                speed={0.25}
+                amplitude={2.5}
+                relief={1}
+                lightAngle={120}
+                brightness={0.62}
+                sheen={0.2}
+                mouseInteraction
+                swellOnClick
+                className="w-full h-full"
+              />
+            </div>
+
+            <div
+              key={slide.id ?? current}
+              className="relative z-10 w-full h-full"
+            >
+              {slide.content}
+            </div>
+          </div>
         </div>
-      </div>
-    </SlideRefreshContext.Provider>
+      </SlideRefreshContext.Provider>
+    </SharedBackdropContext.Provider>
   );
 }

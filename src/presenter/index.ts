@@ -3,10 +3,8 @@ export { useKeyboardNav } from "./useKeyboardNav";
 export { useWorkflow } from "./useWorkflow";
 export { useVideoExport } from "./useVideoExport";
 export { PresenterControls } from "./PresenterControls";
-export { SettingsModal } from "./SettingsModal";
-export { ExportModal } from "./ExportModal";
 export { SlideView } from "./SlideView";
-export { useSlideRefreshKey } from "./slideRefreshContext";
+export { useSlideRefreshKey, useSharedBackdrop } from "./slideRefreshContext";
 
 export type {
   AspectRatioMode,

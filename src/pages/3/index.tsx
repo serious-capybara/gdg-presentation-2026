@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { useSlideRefreshKey } from "../../presenter";
+import { useSharedBackdrop, useSlideRefreshKey } from "../../presenter";
 import GradientWaves from "../../components/GradientWaves/GradientWaves";
 import LogoLoop from "../../components/LogoLoop/LogoLoop";
 import DepthCarousel from "../../components/DepthCarousel/DepthCarousel";
@@ -157,24 +157,32 @@ function SpeakerPortrait({
     };
   }, [isActive]);
 
+  const fallbackGradient = `radial-gradient(circle at 75% 22%, ${speaker.colors[4] ?? speaker.colors[3]}55 0%, transparent 52%), linear-gradient(145deg, ${speaker.colors.join(", ")})`;
+
   return (
     <div className="relative h-full w-full overflow-hidden">
-      <div className="absolute inset-0">
-        <Grainient
-          colors={speaker.colors}
-          angle={55}
-          flow={0.8}
-          silk={0.35}
-          grainAmount={0.08}
-          interactive={false}
-          clickSwirl={false}
-        />
+      <div
+        className="absolute inset-0"
+        style={{ background: fallbackGradient }}
+      >
+        {isActive && (
+          <Grainient
+            colors={speaker.colors}
+            angle={55}
+            flow={0.8}
+            silk={0.35}
+            grainAmount={0.08}
+            interactive={false}
+            clickSwirl={false}
+          />
+        )}
       </div>
 
       {!isActive ? (
         <img
           src={speaker.image}
           alt={speaker.alt}
+          decoding="async"
           className="relative z-10 h-full w-full object-cover"
           draggable={false}
         />
@@ -206,29 +214,36 @@ function SpeakerPortrait({
 
 export default function Slide3() {
   const refreshKey = useSlideRefreshKey();
+  const hasSharedBackdrop = useSharedBackdrop();
   const [activeIndex, setActiveIndex] = useState(0);
   const activeSpeaker = SPEAKERS[activeIndex] ?? SPEAKERS[0];
 
   return (
-    <div className="relative w-full h-full bg-[#060a14] overflow-hidden select-none">
-      {/* Same GradientWaves background as Slide 1 & 2, kept mounted across refreshes */}
-      <div className="absolute inset-0">
-        <GradientWaves
-          horizonColor="#1A73E8"
-          waveColor="#34A853"
-          crestColor="#F4B400"
-          backgroundColor="#060a14"
-          speed={0.25}
-          amplitude={2.5}
-          relief={1}
-          lightAngle={120}
-          brightness={0.62}
-          sheen={0.2}
-          mouseInteraction
-          swellOnClick
-          className="w-full h-full"
-        />
-      </div>
+    <div
+      className={`relative w-full h-full ${
+        hasSharedBackdrop ? "bg-transparent" : "bg-[#060a14]"
+      } overflow-hidden select-none`}
+    >
+      {/* Same GradientWaves background as Slide 1 & 2, kept mounted across refreshes (standalone/export mode) */}
+      {!hasSharedBackdrop && (
+        <div className="absolute inset-0">
+          <GradientWaves
+            horizonColor="#1A73E8"
+            waveColor="#34A853"
+            crestColor="#F4B400"
+            backgroundColor="#060a14"
+            speed={0.25}
+            amplitude={2.5}
+            relief={1}
+            lightAngle={120}
+            brightness={0.62}
+            sheen={0.2}
+            mouseInteraction
+            swellOnClick
+            className="w-full h-full"
+          />
+        </div>
+      )}
 
       {/* Foreground content with 5% viewport safe margin */}
       <div

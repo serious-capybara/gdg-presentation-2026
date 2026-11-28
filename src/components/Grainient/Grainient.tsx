@@ -375,9 +375,10 @@ export default function Grainient({
     const buffer = gl.createFramebuffer();
     const fieldSize = { width: 0, height: 0 };
 
-    const probe = document
-      .createElement("canvas")
-      .getContext("2d", { willReadFrequently: true });
+    const probeCanvas = document.createElement("canvas");
+    probeCanvas.width = 1;
+    probeCanvas.height = 1;
+    const probe = probeCanvas.getContext("2d", { willReadFrequently: true });
     const colorCache = new Map<string, [number, number, number]>();
     const parse = (value: string): [number, number, number] => {
       const key = String(value);
@@ -629,9 +630,14 @@ export default function Grainient({
     const resize = () => {
       if (gl.isContextLost()) return;
       const s = settingsRef.current;
+      const isExportMode =
+        document.documentElement.getAttribute("data-export-mode") === "true";
       view.width = Math.max(1, container.clientWidth);
       view.height = Math.max(1, container.clientHeight);
-      view.ratio = Math.min(s.dpr || window.devicePixelRatio || 1, 2);
+      view.ratio = Math.min(
+        s.dpr || window.devicePixelRatio || 1,
+        isExportMode ? 2 : 1,
+      );
       canvas.width = Math.max(1, Math.round(view.width * view.ratio));
       canvas.height = Math.max(1, Math.round(view.height * view.ratio));
       const width = Math.max(1, Math.round(canvas.width / 2));
@@ -753,11 +759,17 @@ export default function Grainient({
         gl.deleteProgram(field.program);
         gl.deleteProgram(composite.program);
       }
+      probeCanvas.width = 0;
+      probeCanvas.height = 0;
       // Defer context release past React StrictMode double-invoke while ensuring
       // real unmounts free WebGL2 contexts immediately to prevent 16-context eviction.
       window.setTimeout(() => {
-        if (!canvas.isConnected && !gl.isContextLost()) {
-          gl.getExtension("WEBGL_lose_context")?.loseContext();
+        if (!canvas.isConnected) {
+          if (!gl.isContextLost()) {
+            gl.getExtension("WEBGL_lose_context")?.loseContext();
+          }
+          canvas.width = 0;
+          canvas.height = 0;
         }
       }, 0);
     };

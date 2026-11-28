@@ -6,3 +6,10 @@ export const SlideRefreshContext = createContext(0);
 export function useSlideRefreshKey(): number {
   return useContext(SlideRefreshContext);
 }
+
+/** True when SlideView mounts a persistent shared GradientWaves backdrop behind slides. */
+export const SharedBackdropContext = createContext(false);
+
+export function useSharedBackdrop(): boolean {
+  return useContext(SharedBackdropContext);
+}

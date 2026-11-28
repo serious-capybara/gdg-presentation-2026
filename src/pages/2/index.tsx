@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Glass } from "glisse";
 import { AnimatePresence, motion } from "motion/react";
-import { useSlideRefreshKey } from "../../presenter";
+import { useSharedBackdrop, useSlideRefreshKey } from "../../presenter";
 import GradientWaves from "../../components/GradientWaves/GradientWaves";
 import LogoLoop from "../../components/LogoLoop/LogoLoop";
 import StickerField from "../../components/StickerField/StickerField";
@@ -215,27 +215,34 @@ function AgendaCarousel() {
 
 export default function Slide2() {
   const refreshKey = useSlideRefreshKey();
+  const hasSharedBackdrop = useSharedBackdrop();
 
   return (
-    <div className="relative w-full h-full bg-[#060a14] overflow-hidden select-none">
-      {/* Same GradientWaves background as Slide 1, kept mounted across refreshes */}
-      <div className="absolute inset-0">
-        <GradientWaves
-          horizonColor="#1A73E8"
-          waveColor="#34A853"
-          crestColor="#F4B400"
-          backgroundColor="#060a14"
-          speed={0.25}
-          amplitude={2.5}
-          relief={1}
-          lightAngle={120}
-          brightness={0.62}
-          sheen={0.2}
-          mouseInteraction
-          swellOnClick
-          className="w-full h-full"
-        />
-      </div>
+    <div
+      className={`relative w-full h-full ${
+        hasSharedBackdrop ? "bg-transparent" : "bg-[#060a14]"
+      } overflow-hidden select-none`}
+    >
+      {/* Same GradientWaves background as Slide 1, kept mounted across refreshes (standalone/export mode) */}
+      {!hasSharedBackdrop && (
+        <div className="absolute inset-0">
+          <GradientWaves
+            horizonColor="#1A73E8"
+            waveColor="#34A853"
+            crestColor="#F4B400"
+            backgroundColor="#060a14"
+            speed={0.25}
+            amplitude={2.5}
+            relief={1}
+            lightAngle={120}
+            brightness={0.62}
+            sheen={0.2}
+            mouseInteraction
+            swellOnClick
+            className="w-full h-full"
+          />
+        </div>
+      )}
 
       {/* Foreground content with 5% viewport safe margin */}
       <div
