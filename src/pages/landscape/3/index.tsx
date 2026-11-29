@@ -1,35 +1,35 @@
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { useSharedBackdrop, useSlideRefreshKey } from "../../presenter";
-import GradientWaves from "../../components/GradientWaves/GradientWaves";
-import LogoLoop from "../../components/LogoLoop/LogoLoop";
-import DepthCarousel from "../../components/DepthCarousel/DepthCarousel";
-import RefineFrame from "../../components/RefineFrame/RefineFrame";
-import type { RefineStatus } from "../../components/RefineFrame/RefineFrame";
-import Grainient from "../../components/Grainient/Grainient";
-import StickerField from "../../components/StickerField/StickerField";
-import type { StickerZone } from "../../components/StickerField/StickerField";
-import devfestLogo from "../../assets/devfest-2026-logo.png";
+import { useSharedBackdrop, useSlideRefreshKey } from "../../../presenter";
+import GradientWaves from "../../../components/GradientWaves/GradientWaves";
+import LogoLoop from "../../../components/LogoLoop/LogoLoop";
+import DepthCarousel from "../../../components/DepthCarousel/DepthCarousel";
+import RefineFrame from "../../../components/RefineFrame/RefineFrame";
+import type { RefineStatus } from "../../../components/RefineFrame/RefineFrame";
+import Grainient from "../../../components/Grainient/Grainient";
+import StickerField from "../../../components/StickerField/StickerField";
+import type { StickerZone } from "../../../components/StickerField/StickerField";
+import devfestLogo from "../../../assets/devfest-2026-logo.png";
 
 /* Speaker photos */
-import speakerYaKyaw from "../../assets/speaker/ya-kyaw.png";
-import speakerRegalado from "../../assets/speaker/regalado.png";
-import speakerDeGuzman from "../../assets/speaker/de-guzman.png";
-import speakerMonserrat from "../../assets/speaker/monserrat.png";
-import speakerRobin from "../../assets/speaker/mark-robin.png";
-import speakerJames from "../../assets/speaker/dorrel-james.png"
+import speakerYaKyaw from "../../../assets/speaker/ya-kyaw.png";
+import speakerRegalado from "../../../assets/speaker/regalado.png";
+import speakerDeGuzman from "../../../assets/speaker/de-guzman.png";
+import speakerMonserrat from "../../../assets/speaker/monserrat.png";
+import speakerRobin from "../../../assets/speaker/mark-robin.png";
+import speakerJames from "../../../assets/speaker/dorrel-james.png"
 
 
 /* Sponsor logos */
-import sponsorSymph from "../../assets/sponsor/symph.png";
-import sponsorGdgUsc from "../../assets/sponsor/gdg-usc.png";
-import sponsorGdgCitu from "../../assets/sponsor/gdg-citu.png";
-import sponsorGdgCtu from "../../assets/sponsor/gdg-ctu.png";
-import sponsorGdg from "../../assets/sponsor/gdg.png";
-import sponsorJetbrains from "../../assets/sponsor/jetbrains.png";
-import sponsorTeleperformance from "../../assets/sponsor/teleperformance.png";
-import sponsorZeroTenPart from "../../assets/sponsor/zero-ten-part.png";
-import sponsorPoweredByGoogle from "../../assets/sponsor/powered-by-google-for-developers.png";
+import sponsorSymph from "../../../assets/sponsor/symph.png";
+import sponsorGdgUsc from "../../../assets/sponsor/gdg-usc.png";
+import sponsorGdgCitu from "../../../assets/sponsor/gdg-citu.png";
+import sponsorGdgCtu from "../../../assets/sponsor/gdg-ctu.png";
+import sponsorGdg from "../../../assets/sponsor/gdg.png";
+import sponsorJetbrains from "../../../assets/sponsor/jetbrains.png";
+import sponsorTeleperformance from "../../../assets/sponsor/teleperformance.png";
+import sponsorZeroTenPart from "../../../assets/sponsor/zero-ten-part.png";
+import sponsorPoweredByGoogle from "../../../assets/sponsor/powered-by-google-for-developers.png";
 
 interface SpeakerItem {
   image: string;

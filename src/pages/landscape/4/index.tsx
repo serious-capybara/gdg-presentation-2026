@@ -6,24 +6,24 @@ import {
   SparklesIcon,
   UserGroupIcon,
 } from "@hugeicons/core-free-icons";
-import { useSharedBackdrop, useSlideRefreshKey } from "../../presenter";
-import GradientWaves from "../../components/GradientWaves/GradientWaves";
-import CardSwap from "../../components/CardSwap/CardSwap";
-import type { CardSwapItem } from "../../components/CardSwap/CardSwap";
-import StickerField from "../../components/StickerField/StickerField";
-import type { StickerZone } from "../../components/StickerField/StickerField";
-import devfestLogo from "../../assets/devfest-2026-logo.png";
+import { useSharedBackdrop, useSlideRefreshKey } from "../../../presenter";
+import GradientWaves from "../../../components/GradientWaves/GradientWaves";
+import CardSwap from "../../../components/CardSwap/CardSwap";
+import type { CardSwapItem } from "../../../components/CardSwap/CardSwap";
+import StickerField from "../../../components/StickerField/StickerField";
+import type { StickerZone } from "../../../components/StickerField/StickerField";
+import devfestLogo from "../../../assets/devfest-2026-logo.png";
 
 /* Partners & Sponsors SVGs (in order 1–9) */
-import partnerGoogle from "../../assets/partners-shine/1-google.svg";
-import partnerGdgc from "../../assets/partners-shine/2-gdgc.svg";
-import partnerCtu from "../../assets/partners-shine/3-gdg-community-ctu.svg";
-import partnerCitu from "../../assets/partners-shine/4-gdg-community-citu.svg";
-import partnerUsc from "../../assets/partners-shine/5-gdg-community-usc.svg";
-import partnerZeroTenPark from "../../assets/partners-shine/6-gdg-sponsor-zero-ten-park.svg";
-import partnerTeleperformance from "../../assets/partners-shine/7-gdg-sponsor-teleperformance.svg";
-import partnerJetbrains from "../../assets/partners-shine/8-gdg-sponsor-jetbrains.svg";
-import partnerSymph from "../../assets/partners-shine/9-gdg-sponsor-symph.svg";
+import partnerGoogle from "../../../assets/partners-shine/1-google.svg";
+import partnerGdgc from "../../../assets/partners-shine/2-gdgc.svg";
+import partnerCtu from "../../../assets/partners-shine/3-gdg-community-ctu.svg";
+import partnerCitu from "../../../assets/partners-shine/4-gdg-community-citu.svg";
+import partnerUsc from "../../../assets/partners-shine/5-gdg-community-usc.svg";
+import partnerZeroTenPark from "../../../assets/partners-shine/6-gdg-sponsor-zero-ten-park.svg";
+import partnerTeleperformance from "../../../assets/partners-shine/7-gdg-sponsor-teleperformance.svg";
+import partnerJetbrains from "../../../assets/partners-shine/8-gdg-sponsor-jetbrains.svg";
+import partnerSymph from "../../../assets/partners-shine/9-gdg-sponsor-symph.svg";
 
 const PARTNER_CARDS: CardSwapItem[] = [
   {

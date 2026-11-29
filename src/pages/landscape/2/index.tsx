@@ -1,23 +1,22 @@
 import { useEffect, useState } from "react";
-import { Glass } from "glisse";
 import { AnimatePresence, motion } from "motion/react";
-import { useSharedBackdrop, useSlideRefreshKey } from "../../presenter";
-import GradientWaves from "../../components/GradientWaves/GradientWaves";
-import LogoLoop from "../../components/LogoLoop/LogoLoop";
-import StickerField from "../../components/StickerField/StickerField";
-import type { StickerZone } from "../../components/StickerField/StickerField";
-import devfestLogo from "../../assets/devfest-2026-logo.png";
+import { useSharedBackdrop, useSlideRefreshKey } from "../../../presenter";
+import GradientWaves from "../../../components/GradientWaves/GradientWaves";
+import LogoLoop from "../../../components/LogoLoop/LogoLoop";
+import StickerField from "../../../components/StickerField/StickerField";
+import type { StickerZone } from "../../../components/StickerField/StickerField";
+import devfestLogo from "../../../assets/devfest-2026-logo.png";
 
 /* Sponsor logos */
-import sponsorSymph from "../../assets/sponsor/symph.png";
-import sponsorGdgUsc from "../../assets/sponsor/gdg-usc.png";
-import sponsorGdgCitu from "../../assets/sponsor/gdg-citu.png";
-import sponsorGdgCtu from "../../assets/sponsor/gdg-ctu.png";
-import sponsorGdg from "../../assets/sponsor/gdg.png";
-import sponsorJetbrains from "../../assets/sponsor/jetbrains.png";
-import sponsorTeleperformance from "../../assets/sponsor/teleperformance.png";
-import sponsorZeroTenPart from "../../assets/sponsor/zero-ten-part.png";
-import sponsorPoweredByGoogle from "../../assets/sponsor/powered-by-google-for-developers.png";
+import sponsorSymph from "../../../assets/sponsor/symph.png";
+import sponsorGdgUsc from "../../../assets/sponsor/gdg-usc.png";
+import sponsorGdgCitu from "../../../assets/sponsor/gdg-citu.png";
+import sponsorGdgCtu from "../../../assets/sponsor/gdg-ctu.png";
+import sponsorGdg from "../../../assets/sponsor/gdg.png";
+import sponsorJetbrains from "../../../assets/sponsor/jetbrains.png";
+import sponsorTeleperformance from "../../../assets/sponsor/teleperformance.png";
+import sponsorZeroTenPart from "../../../assets/sponsor/zero-ten-part.png";
+import sponsorPoweredByGoogle from "../../../assets/sponsor/powered-by-google-for-developers.png";
 
 const SPONSOR_LOGOS = [
   { src: sponsorSymph, alt: "Symph", title: "Symph" },
@@ -122,15 +121,7 @@ function AgendaCarousel() {
 
   return (
     <div className="relative w-full flex-1 flex flex-col items-center justify-center">
-      <div
-        className="relative w-full h-[42cqh] flex items-center justify-center overflow-hidden"
-        style={{
-          WebkitMaskImage:
-            "linear-gradient(to bottom, transparent 0%, black 18%, black 82%, transparent 100%)",
-          maskImage:
-            "linear-gradient(to bottom, transparent 0%, black 18%, black 82%, transparent 100%)",
-        }}
-      >
+      <div className="relative w-full h-[42cqh] flex items-center justify-center overflow-hidden">
         <AnimatePresence initial={false}>
           {slots.map(({ offset, idx }) => {
             const item = AGENDA_ITEMS[idx];
@@ -140,22 +131,22 @@ function AgendaCarousel() {
               <motion.div
                 key={idx}
                 initial={{
-                  y: "24cqh",
+                  y: "160%",
                   scale: 0.65,
                   opacity: 0,
                 }}
                 animate={{
                   y:
                     offset === 0
-                      ? "0cqh"
+                      ? "0%"
                       : offset < 0
-                        ? "-14.5cqh"
-                        : "14.5cqh",
+                        ? "-96.7%"
+                        : "96.7%",
                   scale: isActive ? 1 : 0.76,
                   opacity: isActive ? 1 : 0.42,
                 }}
                 exit={{
-                  y: "-26cqh",
+                  y: "-173%",
                   scale: 0.6,
                   opacity: 0,
                   transition: {
@@ -167,34 +158,19 @@ function AgendaCarousel() {
                   duration: 1.2,
                   ease: [0.22, 1, 0.36, 1],
                 }}
-                style={{ zIndex: isActive ? 20 : 10 }}
+                style={{
+                  zIndex: isActive ? 20 : 10,
+                  willChange: "transform, opacity",
+                }}
                 className="absolute flex items-center justify-center"
               >
-                <Glass
-                  className={`w-[65cqw] h-[15cqh] rounded-3xl px-[3cqw] flex items-center justify-between gap-[2cqw] transition-shadow duration-700 ${
-                    isActive
-                      ? "shadow-[0_20px_50px_rgba(0,0,0,0.45)]"
-                      : "shadow-none"
-                  }`}
-                >
+                <div className="agenda-glass-card w-[65cqw] h-[15cqh] rounded-3xl px-[3cqw] flex items-center justify-between gap-[2cqw]">
                   <div className="min-w-0 flex-1 flex flex-col items-start gap-[0.35cqh]">
-                    <span
-                      className={`w-full font-semibold tracking-tight text-white truncate ${
-                        isActive
-                          ? "text-[clamp(1.2rem,2.3cqw,2.35rem)] leading-[1.15]"
-                          : "text-[clamp(0.95rem,1.8cqw,1.85rem)] leading-[1.15]"
-                      }`}
-                    >
+                    <span className="w-full font-semibold tracking-tight text-white truncate text-[clamp(1.2rem,2.3cqw,2.35rem)] leading-[1.15]">
                       {item.title}
                     </span>
                     {item.subtitle && (
-                      <span
-                        className={`w-full font-normal tracking-tight text-white/75 truncate ${
-                          isActive
-                            ? "text-[clamp(0.8rem,1.25cqw,1.25rem)] leading-[1.25]"
-                            : "text-[clamp(0.7rem,1.05cqw,1.05rem)] leading-[1.25]"
-                        }`}
-                      >
+                      <span className="w-full font-normal tracking-tight text-white/75 truncate text-[clamp(0.8rem,1.25cqw,1.25rem)] leading-[1.25]">
                         {item.subtitle}
                       </span>
                     )}
@@ -203,7 +179,7 @@ function AgendaCarousel() {
                   <span className="shrink-0 rounded-full bg-white/15 px-[1.5cqw] py-[0.7cqh] text-[clamp(0.85rem,1.35cqw,1.3rem)] font-semibold tracking-wide text-white text-center">
                     {item.time}
                   </span>
-                </Glass>
+                </div>
               </motion.div>
             );
           })}

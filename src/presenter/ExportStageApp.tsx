@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import gsap from "gsap";
 import "glisse/styles.css";
 import { SlideRefreshContext } from "./slideRefreshContext";
-import { slideEntries } from "./slides";
+import { slideEntriesByDisplay } from "./slides";
 import {
   getExportStageParams,
   getVirtualClockController,
@@ -42,7 +42,8 @@ function isExcludedLayer(el: Element): boolean {
 }
 
 export default function ExportStageApp() {
-  const { baseWidth, baseHeight } = getExportStageParams();
+  const { baseWidth, baseHeight, displayTarget } = getExportStageParams();
+  const displayEntries = slideEntriesByDisplay[displayTarget];
   const stageRef = useRef<HTMLDivElement | null>(null);
   const [active, setActive] = useState<ActiveSlideState | null>(null);
 
@@ -433,7 +434,7 @@ export default function ExportStageApp() {
   }, []);
 
   const entry = active
-    ? (slideEntries[active.slideIndex] ?? slideEntries[0])
+    ? (displayEntries[active.slideIndex] ?? displayEntries[0])
     : null;
   const SlideComponent = entry?.Component;
 

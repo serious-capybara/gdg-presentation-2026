@@ -1,17 +1,17 @@
 import { Glass } from "glisse";
 import { motion } from "motion/react";
-import { useSharedBackdrop, useSlideRefreshKey } from "../../presenter";
-import BlurText from "../../components/BlurText/BlurText";
-import BubbleMenu from "../../components/BubbleMenu/BubbleMenu";
-import GradientWaves from "../../components/GradientWaves/GradientWaves";
-import ShinyText from "../../components/ShinyText/ShinyText";
-import D from "../../assets/devfest-font/D.png";
-import E from "../../assets/devfest-font/E.png";
-import V from "../../assets/devfest-font/V.png";
-import F from "../../assets/devfest-font/F.png";
-import S from "../../assets/devfest-font/S.png";
-import T from "../../assets/devfest-font/T.png";
-import gdgCebuLogo from "../../assets/google-developer-group-cebu.png";
+import { useSharedBackdrop, useSlideRefreshKey } from "../../../presenter";
+import BlurText from "../../../components/BlurText/BlurText";
+import BubbleMenu from "../../../components/BubbleMenu/BubbleMenu";
+import GradientWaves from "../../../components/GradientWaves/GradientWaves";
+import ShinyText from "../../../components/ShinyText/ShinyText";
+import D from "../../../assets/devfest-font/D.png";
+import E from "../../../assets/devfest-font/E.png";
+import V from "../../../assets/devfest-font/V.png";
+import F from "../../../assets/devfest-font/F.png";
+import S from "../../../assets/devfest-font/S.png";
+import T from "../../../assets/devfest-font/T.png";
+import gdgCebuLogo from "../../../assets/google-developer-group-cebu.png";
 
 export const title = "1. Main Hall";
 

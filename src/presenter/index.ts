@@ -8,6 +8,7 @@ export { useSlideRefreshKey, useSharedBackdrop } from "./slideRefreshContext";
 
 export type {
   AspectRatioMode,
+  DisplayTarget,
   Slide,
   StickyKeyBinding,
   StickyKeyBindings,

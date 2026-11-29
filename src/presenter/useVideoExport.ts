@@ -4,7 +4,11 @@ import type {
   ExportStageBridge,
   LogoStripSnapshot,
 } from "./exportVirtualClock";
-import type { AspectRatioMode, WorkflowPreset } from "./types";
+import type {
+  AspectRatioMode,
+  DisplayTarget,
+  WorkflowPreset,
+} from "./types";
 
 export type ExportStatus =
   | "idle"
@@ -82,8 +86,23 @@ export function getExportDimensions(
   fps: ExportFps = 30,
 ): ExportDimensions {
   const spec = QUALITY_SPEC[quality];
-  const height = spec.height & ~1;
-  const scale = height / BASE_STAGE_HEIGHT;
+  const shortSide = spec.height & ~1;
+  const scale = shortSide / BASE_STAGE_HEIGHT;
+  const bitrate =
+    fps === 60
+      ? spec.bitrate60
+      : fps === 24
+        ? spec.bitrate24
+        : spec.bitrate30;
+
+  if (ratio === "9:16" || ratio === "3:4") {
+    const portraitRatio = ratio === "9:16" ? 16 / 9 : 4 / 3;
+    const baseWidth = BASE_STAGE_HEIGHT;
+    const baseHeight = Math.round(BASE_STAGE_HEIGHT * portraitRatio) & ~1;
+    const width = shortSide;
+    const height = Math.round(shortSide * portraitRatio) & ~1;
+    return { width, height, baseWidth, baseHeight, scale, bitrate, fps };
+  }
 
   let aspect: number;
   if (ratio === "16:9") {
@@ -98,13 +117,8 @@ export function getExportDimensions(
 
   const baseHeight = BASE_STAGE_HEIGHT;
   const baseWidth = Math.max(2, Math.round(baseHeight * aspect) & ~1);
+  const height = shortSide;
   const width = Math.max(2, Math.round(height * aspect) & ~1);
-  const bitrate =
-    fps === 60
-      ? spec.bitrate60
-      : fps === 24
-        ? spec.bitrate24
-        : spec.bitrate30;
 
   return { width, height, baseWidth, baseHeight, scale, bitrate, fps };
 }
@@ -458,11 +472,13 @@ function drawLogoStripLayer(
 
 interface UseVideoExportOptions {
   totalSlides: number;
+  displayTarget?: DisplayTarget;
   stopWorkflow: () => void;
 }
 
 export function useVideoExport({
   totalSlides,
+  displayTarget = "landscape",
   stopWorkflow,
 }: UseVideoExportOptions) {
   const [status, setStatus] = useState<ExportStatus>("idle");
@@ -624,6 +640,7 @@ export function useVideoExport({
         stageUrl.searchParams.set("w", String(baseWidth));
         stageUrl.searchParams.set("h", String(baseHeight));
         stageUrl.searchParams.set("scale", String(scale));
+        stageUrl.searchParams.set("display", displayTarget);
 
         const iframe = document.createElement("iframe");
         iframe.src = stageUrl.toString();
@@ -1190,7 +1207,7 @@ export function useVideoExport({
         restoreTitle();
       }
     },
-    [totalSlides, stopWorkflow, removeExportIframe, restoreTitle],
+    [totalSlides, displayTarget, stopWorkflow, removeExportIframe, restoreTitle],
   );
 
   const triggerDownload = useCallback(() => {

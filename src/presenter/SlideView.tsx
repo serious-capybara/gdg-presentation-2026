@@ -33,6 +33,16 @@ const STAGE_SIZE_STYLES: Record<AspectRatioMode, CSSProperties> = {
     height: "min(100vh, calc(100vw * 3 / 4))",
     containerType: "size",
   },
+  "9:16": {
+    width: "min(100vw, calc(100vh * 9 / 16))",
+    height: "min(100vh, calc(100vw * 16 / 9))",
+    containerType: "size",
+  },
+  "3:4": {
+    width: "min(100vw, calc(100vh * 3 / 4))",
+    height: "min(100vh, calc(100vw * 4 / 3))",
+    containerType: "size",
+  },
 };
 
 export function SlideView({
@@ -45,21 +55,11 @@ export function SlideView({
 }: SlideViewProps) {
   const slide = slides[current];
 
-  if (!slide) {
-    if (emptyContent) {
-      return <div className={`w-full h-full ${className}`}>{emptyContent}</div>;
-    }
-
-    return (
-      <div
-        className={`flex items-center justify-center h-full select-none ${className}`}
-      >
-        <p className="text-[var(--text)] text-lg tracking-tight">
-          No slides yet.
-        </p>
-      </div>
-    );
-  }
+  const fallbackEmpty = emptyContent ?? (
+    <div className="flex items-center justify-center w-full h-full select-none">
+      <p className="text-[var(--text)] text-lg tracking-tight">No slides yet.</p>
+    </div>
+  );
 
   return (
     <SharedBackdropContext.Provider value={true}>
@@ -93,10 +93,10 @@ export function SlideView({
             </div>
 
             <div
-              key={slide.id ?? current}
+              key={slide ? (slide.id ?? current) : "empty"}
               className="relative z-10 w-full h-full"
             >
-              {slide.content}
+              {slide ? slide.content : fallbackEmpty}
             </div>
           </div>
         </div>

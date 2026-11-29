@@ -51,7 +51,10 @@ export interface StickyKeyBindings {
 }
 
 /** Supported presentation stage aspect ratios. */
-export type AspectRatioMode = "auto" | "16:9" | "4:3";
+export type AspectRatioMode = "auto" | "16:9" | "4:3" | "9:16" | "3:4";
+
+/** Target display orientation (landscape vs portrait). */
+export type DisplayTarget = "landscape" | "portrait";
 
 /** Options accepted by the `usePresenter` hook. */
 export interface UsePresenterOptions {

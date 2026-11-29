@@ -1,3 +1,5 @@
+import type { DisplayTarget } from "./types";
+
 export interface StickerLayerSnapshot {
   canvas: HTMLCanvasElement;
   left: number;
@@ -61,6 +63,7 @@ export interface ExportStageParams {
   baseWidth: number;
   baseHeight: number;
   scale: number;
+  displayTarget: DisplayTarget;
 }
 
 export function isExportStageMode(): boolean {
@@ -70,16 +73,24 @@ export function isExportStageMode(): boolean {
 
 export function getExportStageParams(): ExportStageParams {
   if (typeof window === "undefined") {
-    return { baseWidth: 1920, baseHeight: 1080, scale: 1 };
+    return {
+      baseWidth: 1920,
+      baseHeight: 1080,
+      scale: 1,
+      displayTarget: "landscape",
+    };
   }
   const params = new URLSearchParams(window.location.search);
   const w = Number(params.get("w"));
   const h = Number(params.get("h"));
   const s = Number(params.get("scale"));
+  const displayTarget: DisplayTarget =
+    params.get("display") === "portrait" ? "portrait" : "landscape";
   return {
     baseWidth: Number.isFinite(w) && w >= 64 ? Math.round(w) : 1920,
     baseHeight: Number.isFinite(h) && h >= 64 ? Math.round(h) : 1080,
     scale: Number.isFinite(s) && s > 0 && s <= 4 ? s : 1,
+    displayTarget,
   };
 }
 

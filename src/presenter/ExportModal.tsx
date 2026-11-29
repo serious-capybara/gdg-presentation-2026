@@ -9,7 +9,11 @@ import type {
   ExportSpeedMode,
   ExportStatus,
 } from "./useVideoExport";
-import type { AspectRatioMode, WorkflowPreset } from "./types";
+import type {
+  AspectRatioMode,
+  DisplayTarget,
+  WorkflowPreset,
+} from "./types";
 
 interface ExportModalProps {
   open: boolean;
@@ -18,6 +22,7 @@ interface ExportModalProps {
   workflows: WorkflowPreset[];
   activeWorkflowId: string;
   currentAspectRatio: AspectRatioMode;
+  displayTarget?: DisplayTarget;
   totalSlides: number;
   exportState: {
     status: ExportStatus;
@@ -55,11 +60,21 @@ const SPEED_OPTIONS: { value: ExportSpeedMode; label: string }[] = [
   { value: "maximum", label: "Maximum" },
 ];
 
-const RATIO_OPTIONS: { value: AspectRatioMode; label: string }[] = [
-  { value: "auto", label: "Default" },
-  { value: "16:9", label: "16:9" },
-  { value: "4:3", label: "4:3" },
-];
+const RATIO_OPTIONS_BY_DISPLAY: Record<
+  DisplayTarget,
+  { value: AspectRatioMode; label: string }[]
+> = {
+  landscape: [
+    { value: "auto", label: "Auto" },
+    { value: "16:9", label: "16:9" },
+    { value: "4:3", label: "4:3" },
+  ],
+  portrait: [
+    { value: "auto", label: "Auto" },
+    { value: "9:16", label: "9:16" },
+    { value: "3:4", label: "3:4" },
+  ],
+};
 
 function formatEta(seconds: number | null): string {
   if (seconds === null) return "";
@@ -76,9 +91,11 @@ export function ExportModal({
   workflows,
   activeWorkflowId,
   currentAspectRatio,
+  displayTarget = "landscape",
   totalSlides,
   exportState,
 }: ExportModalProps) {
+  const ratioOptions = RATIO_OPTIONS_BY_DISPLAY[displayTarget];
   const readyWorkflows = workflows.filter(
     (wf) => flattenWorkflowSteps(wf, totalSlides).length > 0,
   );
@@ -86,7 +103,11 @@ export function ExportModal({
   const [quality, setQuality] = useState<ExportQuality>("1080p");
   const [fps, setFps] = useState<ExportFps>(30);
   const [speedMode, setSpeedMode] = useState<ExportSpeedMode>("fast");
-  const [ratio, setRatio] = useState<AspectRatioMode>(currentAspectRatio);
+  const [ratio, setRatio] = useState<AspectRatioMode>(() =>
+    ratioOptions.some((opt) => opt.value === currentAspectRatio)
+      ? currentAspectRatio
+      : ratioOptions[0].value,
+  );
 
   const selectedWorkflow =
     readyWorkflows.find((w) => w.id === selectedId) ??
@@ -283,7 +304,7 @@ export function ExportModal({
                     Aspect Ratio
                   </span>
                   <div className="grid grid-cols-3 gap-1.5">
-                    {RATIO_OPTIONS.map((opt) => (
+                    {ratioOptions.map((opt) => (
                       <Button
                         key={opt.value}
                         variant={ratio === opt.value ? "filled" : "glass"}

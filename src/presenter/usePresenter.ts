@@ -54,6 +54,6 @@ export function usePresenter({
     aspectRatio,
     setAspectRatio,
     isFirst: !loop && current === 0,
-    isLast: !loop && current === total - 1,
+    isLast: !loop && current >= Math.max(0, total - 1),
   };
 }
