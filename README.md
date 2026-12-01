@@ -1,32 +1,31 @@
-# React + TypeScript + Vite
+# GDG DevFest Cebu 2026 — Interactive Presentation
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+The main codebase for the **GDG DevFest Cebu 2026** interactive stage presentation by **[gdg-cebu](https://github.com/gdg-cebu)**, built with React, TypeScript, Vite, Tailwind CSS, WebGL2 shaders, and Glisse Liquid Glass UI.
 
-Currently, two official plugins are available:
+## Overview
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- **Main Presentation (`src/`)**: Auto-discovered slides featuring animated WebGL2 backgrounds (`GradientWaves`, `Grainient`), Liquid Glass cards, vertical agenda carousel, 3D speaker depth showcase (`DepthCarousel` + `RefineFrame`), and sponsor marquee (`LogoLoop`).
+- **Presenter Controls & Automation**: Multi-workflow automation loops, responsive aspect-ratio switching (`Auto`, `16:9`, `4:3`), global keyboard shortcuts (`Ctrl+Shift+0–Z` to jump slides, `Ctrl+Alt+0–Z` to switch automations), and **1080p–8K MP4 video export**.
+- **Enhanced Controller Edition (`gdg-devfest26-presentation-enhanced/`)**: An enhanced controller variant contributed by [`@pointlessduffin-21`](https://github.com/pointlessduffin-21).
 
-## React Compiler
+## Quick Start
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `oxlint-tsgolint` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```bash
+npm install
+npm run dev
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+### Scripts
+
+| Command | Description |
+| --- | --- |
+| `npm run dev` | Start the local development server |
+| `npm run build` | Type-check and build for production |
+| `npm run lint` | Run Oxlint across the codebase |
+| `npm run preview` | Preview the production build |
+
+## Organization & Contributors
+
+- **[gdg-cebu](https://github.com/gdg-cebu)** — Official GDG Cebu GitHub organization
+- **[@dr.capybara](https://github.com/dr-capybara)** (`dr.capybara`) — Main interactive presentation, shaders, slide animations, automation, and MP4 exporter
+- **[@pointlessduffin-21](https://github.com/pointlessduffin-21)** (`pointlessduffin-21`) — Enhanced controller edition (`gdg-devfest26-presentation-enhanced/`)

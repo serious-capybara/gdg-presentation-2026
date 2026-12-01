@@ -1,0 +1,17 @@
+services:
+  deck:
+    build: .
+    image: devfest-deck
+    ports:
+      - "${PORT:-8090}:80"
+    volumes:
+      - ./media:/usr/share/nginx/html/media:ro  # opener video, too big for the image
+    depends_on:
+      - relay
+    restart: unless-stopped
+  relay:
+    image: node:22-alpine
+    command: node /app/relay.mjs
+    volumes:
+      - ./relay:/app:ro
+    restart: unless-stopped

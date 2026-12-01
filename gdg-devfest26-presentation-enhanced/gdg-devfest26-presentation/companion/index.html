@@ -1,0 +1,617 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#060a14">
+<title>DevFest Companion</title>
+<link rel="icon" href="/icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:opsz,wght@6..144,1..1000&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #060a14; --panel: rgba(255,255,255,.055); --panel-2: rgba(255,255,255,.09); --line: rgba(255,255,255,.11);
+    --ink: #fff; --ink-2: rgba(255,255,255,.66); --ink-3: rgba(255,255,255,.42);
+    --blue: #1A73E8; --blue-soft: rgba(26,115,232,.2); --green: #34A853; --yellow: #F9AB00; --red: #EA4335; --focus: #8ab4f8;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { font-family: "Google Sans Flex", system-ui, sans-serif; background: var(--bg); color: var(--ink); min-height: 100dvh;
+         background-image: radial-gradient(110% 55% at 50% 115%, rgba(52,168,83,.24), transparent 62%), radial-gradient(90% 45% at 0% 0%, rgba(26,115,232,.24), transparent 60%);
+         background-attachment: fixed; padding: 0 16px calc(96px + env(safe-area-inset-bottom)); }
+  button, input, select { font: inherit; color: inherit; }
+  button { cursor: pointer; border: 1px solid var(--line); background: var(--panel); border-radius: 14px; min-height: 44px; padding: 0 14px; }
+  button:active:not(:disabled) { transform: scale(.98); }
+  button:disabled { opacity: .4; cursor: default; }
+  :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+  main { max-width: 640px; margin: 0 auto; }
+
+  /* Top bar */
+  .top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 10px; padding: max(12px, env(safe-area-inset-top)) 0 12px;
+         background: linear-gradient(var(--bg) 70%, transparent); }
+  .top img { height: 30px; }
+  .top h1 { font-size: 17px; font-weight: 650; flex: 1; letter-spacing: -.01em; }
+  .chip { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 12px; border-radius: 999px; font-size: 13px; color: var(--ink-2); }
+  .chip b { font-family: ui-monospace, monospace; color: var(--ink); font-weight: 600; letter-spacing: .04em; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--red); flex: none; }
+  .dot.on { background: var(--green); box-shadow: 0 0 10px var(--green); }
+
+  /* Tabs */
+  .tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; display: flex; justify-content: center; gap: 4px;
+          padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); background: rgba(6,10,20,.88); border-top: 1px solid var(--line);
+          backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
+  .tabs button { flex: 1; max-width: 150px; border: 0; background: transparent; border-radius: 12px; min-height: 52px; display: grid; place-items: center; gap: 2px; font-size: 12px; color: var(--ink-2); padding: 4px; }
+  .tabs button span { font-size: 19px; line-height: 1; }
+  .tabs button[aria-selected="true"] { background: var(--blue-soft); color: #fff; font-weight: 600; }
+  [role="tabpanel"] { display: grid; gap: 12px; }
+  [role="tabpanel"][hidden] { display: none; }
+
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 22px; padding: 16px; backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+  .label { font-size: 11px; letter-spacing: .18em; text-transform: uppercase; color: var(--ink-2); font-weight: 650; }
+  .meta { color: var(--ink-2); font-size: 14px; }
+  .row { display: flex; align-items: center; gap: 8px; }
+  .spacer { flex: 1; }
+  .badge { background: var(--blue); border-radius: 999px; padding: 2px 9px; font-size: 11px; font-weight: 650; color: #fff; white-space: nowrap; }
+  .badge.muted { background: rgba(255,255,255,.14); color: var(--ink-2); }
+  .badge.edit { background: rgba(249,171,0,.22); color: #ffd27a; }
+
+  /* Live */
+  .now { font-size: clamp(26px, 7.5vw, 36px); font-weight: 680; letter-spacing: -.025em; line-height: 1.1; margin: 8px 0 6px; }
+  .next { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 15px; color: var(--ink-2); }
+  .next b { color: var(--ink); font-weight: 600; }
+  .clock { font-size: 14px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+  .nav { display: grid; grid-template-columns: 1fr 1.7fr; gap: 10px; }
+  .big { min-height: 88px; font-size: 21px; font-weight: 650; border-radius: 22px; }
+  .primary { background: var(--blue); border-color: transparent; }
+  .list { list-style: none; padding: 0; display: grid; gap: 6px; margin-top: 10px; }
+  .list button { width: 100%; display: flex; align-items: center; gap: 12px; padding: 10px 12px; text-align: left; border-radius: 14px; }
+  .list .t { width: 66px; flex: none; color: var(--ink-3); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .list .n { flex: 1; min-width: 0; font-size: 15px; }
+  .list button[aria-current="true"] { background: var(--blue-soft); border-color: var(--blue); }
+
+  .slot { margin-top: 8px; font-size: 14px; color: var(--ink-2); }
+  .slot b { color: var(--ink); }
+  .slot.over b { color: #ff8a80; }
+  input[type=range] { width: 100%; margin: 14px 0 12px; accent-color: var(--blue); height: 36px; }
+  .vctl { display: grid; grid-template-columns: 1fr 1.4fr 1fr; gap: 8px; }
+  .vctl button { min-height: 52px; font-weight: 600; }
+
+  /* Slides editor */
+  .slides { list-style: none; padding: 0; display: grid; gap: 6px; margin-top: 10px; }
+  .slide { border: 1px solid var(--line); border-radius: 16px; background: var(--panel); }
+  .slide[aria-current="true"] { border-color: var(--blue); }
+  .slide.hidden-slide .title { color: var(--ink-3); text-decoration: line-through; }
+  body.dragging { user-select: none; -webkit-user-select: none; cursor: grabbing; }
+  .slide.dragging { border-color: var(--yellow); background: rgba(249,171,0,.1); box-shadow: 0 12px 30px -12px rgba(0,0,0,.8); }
+  .slide-main { user-select: none; -webkit-user-select: none; display: flex; align-items: center; gap: 6px; padding: 6px 6px 6px 4px; }
+  .num { width: 24px; text-align: right; color: var(--ink-3); font-size: 13px; font-variant-numeric: tabular-nums; flex: none; }
+  .info { flex: 1; min-width: 0; display: grid; gap: 2px; }
+  .title { font-size: 15px; overflow-wrap: anywhere; }
+  .sub { font-size: 12px; color: var(--ink-3); display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .icon { width: 44px; padding: 0; font-size: 17px; flex: none; }
+  .icon[aria-pressed="true"] { background: var(--panel-2); color: var(--ink-3); }
+  .editor { display: grid; gap: 10px; padding: 4px 12px 12px; }
+  .editor label { display: grid; gap: 5px; font-size: 12px; color: var(--ink-2); }
+  .wbrow { display: grid; grid-template-columns: minmax(0, 1fr) 64px 56px 44px; gap: 6px; align-items: end; }
+  .wbrow label, .wbrow select, .wbrow input { min-width: 0; width: 100%; }
+  html, body { overflow-x: hidden; }
+  .wbrow select, .editor select { min-height: 44px; border-radius: 12px; border: 1px solid var(--line); background: rgba(0,0,0,.25); color: #fff; padding: 0 8px; font: inherit; font-size: 14px; }
+  .editor input { min-height: 44px; border-radius: 12px; border: 1px solid var(--line); background: rgba(0,0,0,.25); padding: 0 12px; font-size: 15px; }
+  .applybar { position: sticky; bottom: calc(84px + env(safe-area-inset-bottom)); z-index: 4; display: flex; align-items: center; gap: 8px; padding: 10px 10px 10px 16px;
+              background: #1a2233; border: 1px solid var(--yellow); border-radius: 18px; box-shadow: 0 16px 40px -16px #000; }
+  .applybar[hidden] { display: none; }
+  .applybar .meta { flex: 1; color: #ffe2a8; }
+
+  /* Slide sorter (PowerPoint-style grid) */
+  .sorter { list-style: none; padding: 0; margin-top: 12px; display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--thumb, 180px), 1fr)); gap: 18px 14px; }
+  .card-slide { display: grid; gap: 6px; user-select: none; -webkit-user-select: none; }
+  .thumb { position: relative; aspect-ratio: 16 / 9; border-radius: 10px; overflow: hidden; background: #0b1020; border: 2px solid transparent; box-shadow: 0 6px 16px -8px #000; touch-action: none; cursor: grab; }
+  .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
+  .thumb .ph[hidden] { display: none; }
+  .thumb .ph { position: absolute; inset: 0; display: grid; place-items: center; padding: 8px; text-align: center; font-size: 13px; color: var(--ink-2); }
+  .card-slide[aria-current="true"] .thumb { border-color: var(--blue); box-shadow: 0 0 0 3px rgba(26,115,232,.35); }
+  .card-slide.dragging .thumb { border-color: var(--yellow); opacity: .55; outline: 2px dashed var(--yellow); outline-offset: 3px; }
+  .card-slide.hidden-slide .thumb img { opacity: .25; filter: grayscale(1); }
+  .card-slide.hidden-slide .cap .title { color: var(--ink-3); text-decoration: line-through; }
+  .thumb .tools { position: absolute; top: 6px; right: 6px; display: flex; gap: 4px; }
+  .thumb .tools button, .thumb .grip { min-height: 34px; width: 34px; padding: 0; border-radius: 10px; background: rgba(6,10,20,.72); border: 1px solid rgba(255,255,255,.18); font-size: 15px; backdrop-filter: blur(6px); }
+  .thumb .grip { position: absolute; top: 6px; left: 6px; color: #fff; cursor: grab; }
+  .thumb .tools button[aria-pressed="true"] { background: rgba(255,255,255,.85); color: #000; }
+  .thumb .hid { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); }
+  .cap { display: flex; gap: 8px; align-items: baseline; }
+  .cap .n { font-weight: 650; color: var(--ink-2); font-variant-numeric: tabular-nums; min-width: 18px; }
+  .cap .title { font-size: 14px; line-height: 1.25; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .cap .sub { margin-top: 3px; }
+  body.wide main { max-width: min(1400px, 100%); }
+  dialog { margin: auto; border: 1px solid var(--line); border-radius: 22px; background: #121826; color: var(--ink); padding: 0; width: min(520px, calc(100vw - 24px)); }
+  dialog::backdrop { background: rgba(0,0,0,.6); backdrop-filter: blur(4px); }
+  dialog .editor { padding: 18px; }
+  dialog h2 { font-size: 18px; font-weight: 650; }
+  /* Settings + sessions */
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chips button { min-height: 40px; padding: 0 13px; font-size: 14px; border-radius: 999px; }
+  .chips button[aria-pressed="true"] { background: var(--blue); border-color: transparent; font-weight: 600; }
+  .field { display: grid; gap: 6px; margin-top: 14px; }
+  .flabel { font-size: 13px; color: var(--ink-2); }
+  input[type=datetime-local] { color-scheme: dark; background: rgba(0,0,0,.25); border: 1px solid var(--line); border-radius: 12px; min-height: 44px; padding: 0 10px; }
+  .sessions { list-style: none; padding: 0; display: grid; gap: 8px; margin-top: 10px; }
+  .sess { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 16px; }
+  .sess[aria-current="true"] { border-color: var(--blue); background: var(--blue-soft); }
+  .sess .id { font-family: ui-monospace, monospace; font-weight: 650; letter-spacing: .05em; }
+  .sess .sinfo { flex: 1 1 100%; font-size: 13px; color: var(--ink-2); line-height: 1.4; }
+  .sess .sinfo b { color: var(--ink); font-weight: 600; }
+  .sess button, .sess a { flex: 1; min-height: 42px; display: inline-flex; align-items: center; justify-content: center; font-size: 14px; border-radius: 12px; }
+  .sess a { border: 1px solid var(--line); color: var(--focus); text-decoration: none; white-space: nowrap; padding: 0 10px; }
+  .off { color: var(--red); }
+  .toast { position: fixed; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 9; background: #202124; border: 1px solid var(--line);
+           padding: 10px 16px; border-radius: 12px; font-size: 14px; opacity: 0; transition: opacity .2s; pointer-events: none; max-width: calc(100vw - 32px); }
+  .toast.show { opacity: 1; }
+  @media (min-width: 900px) { main { max-width: 720px; } }
+  @media (max-width: 600px) { .thumb .tools button, .thumb .grip { min-height: 28px; width: 28px; font-size: 12px; border-radius: 8px; } .thumb .tools { top: 4px; right: 4px; gap: 3px; } .thumb .grip { top: 4px; left: 4px; } .cap .title { font-size: 13px; } .sorter { gap: 14px 10px; } }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } button:active { transform: none !important; } }
+</style>
+</head>
+<body>
+<main>
+  <header class="top">
+    <img src="/assets/devfest-2026-logo-BFW_xfWr.png" alt="DevFest Cebu 2026">
+    <h1>Companion</h1>
+    <button class="chip" id="chip" aria-label="Choose session"><span class="dot" id="dot"></span><span id="conn">Connecting…</span></button>
+  </header>
+
+  <section role="tabpanel" id="tab-live" aria-labelledby="t-live">
+    <div class="card">
+      <div class="row"><span class="label">On screen</span><span class="spacer"></span><span class="clock" id="clock"></span></div>
+      <p class="now" id="now">Waiting for the deck…</p>
+      <p class="meta" id="pos"></p>
+      <p class="slot" id="slot" hidden></p>
+      <p class="next" id="next"></p>
+    </div>
+    <div class="card" id="video-card" hidden>
+      <div class="row"><span class="label">Video on screen</span><span class="spacer"></span><span class="clock" id="v-time">0:00 / 0:00</span></div>
+      <input type="range" id="v-seek" min="0" max="1" step="0.5" value="0" aria-label="Video position">
+      <div class="vctl">
+        <button id="v-back" aria-label="Back 10 seconds">↺ 10s</button>
+        <button class="primary" id="v-play">❚❚ Pause</button>
+        <button id="v-fwd" aria-label="Forward 10 seconds">10s ↻</button>
+      </div>
+      <p class="meta" id="v-muted" style="margin-top:10px" hidden>🔇 Muted on the projector: click the video there once (or present with present.command) for sound.</p>
+    </div>
+    <div class="nav">
+      <button class="big" id="prev" aria-label="Previous slide">← Prev</button>
+      <button class="big primary" id="nextBtn" aria-label="Next slide">Next →</button>
+    </div>
+    <div class="row" style="flex-wrap:wrap">
+      <button id="fs" style="flex:1">⛶ Fullscreen on projector</button>
+    </div>
+    <p class="meta" id="fs-hint" hidden>Chrome needs a click on the projector laptop: it goes fullscreen on the next click or key press there. For no-click fullscreen, present with present.command.</p>
+    <div class="card">
+      <span class="label">Program · tap to show</span>
+      <ol class="list" id="list"></ol>
+    </div>
+  </section>
+
+  <section role="tabpanel" id="tab-slides" aria-labelledby="t-slides" hidden>
+    <div class="card">
+      <div class="row"><span class="label">Slides</span><span class="spacer"></span><span class="meta" id="slide-count"></span></div>
+      <p class="meta" style="margin-top:6px">Drag a slide to move it · 👁 hide · ✎ edit · double-click to show it on screen. Changes apply together.</p>
+      <div class="row" style="margin-top:10px"><span class="meta">Size</span><input type="range" id="zoom" min="110" max="360" step="10" aria-label="Thumbnail size" style="flex:1;margin:0;height:28px"></div>
+      <ol class="sorter" id="slides"></ol>
+      <div class="row" style="margin-top:12px"><span class="spacer"></span><button id="resetAll">Reset order, hidden, edits &amp; times</button></div>
+    </div>
+    <div class="applybar" id="applybar" hidden>
+      <span class="meta">Unsaved changes</span>
+      <button id="discard">Discard</button>
+      <button class="primary" id="apply">Apply</button>
+    </div>
+  </section>
+
+  <section role="tabpanel" id="tab-auto" aria-labelledby="t-auto" hidden>
+    <div class="card">
+      <div class="row"><span class="label">Automations</span><span class="spacer"></span><span class="meta" id="wf-state"></span></div>
+      <p class="meta" style="margin-top:6px">The deck's own automations: each plays slides for a set time. Pick one, then play.</p>
+      <ul class="sessions" id="wf-list"></ul>
+      <div class="vctl" style="margin-top:12px"><button id="wf-stop">■ Stop</button><button class="primary" id="wf-play">▶ Play</button><button id="wf-edit">✎ Edit</button></div>
+      <p class="meta off" id="wf-error" style="margin-top:8px" hidden></p>
+      <div class="row" style="margin-top:12px;flex-wrap:wrap">
+        <label class="chip" style="cursor:pointer;border:1px solid var(--line)">⤒ Upload JSON<input type="file" id="wf-file" accept="application/json,.json" hidden></label>
+        <button id="wf-download">⤓ Download JSON</button>
+      </div>
+    </div>
+    <div class="card">
+      <span class="label" id="wb-title">Build an automation</span>
+      <div class="editor" style="padding:10px 0 0">
+        <label>Name<input id="wb-name" maxlength="80" placeholder="Automation name"></label>
+        <ol class="slides" id="wb-steps"></ol>
+        <div class="row" style="flex-wrap:wrap"><button id="wb-add">+ Add step</button><button id="wb-clear">Clear</button><span class="spacer"></span><button class="primary" id="wb-save">Save to deck</button></div>
+      </div>
+    </div>
+  </section>
+
+  <section role="tabpanel" id="tab-settings" aria-labelledby="t-settings" hidden>
+    <div class="card"><span class="label">Settings · this session</span><div id="settings"></div></div>
+  </section>
+
+  <section role="tabpanel" id="tab-sessions" aria-labelledby="t-sessions" hidden>
+    <div class="card">
+      <span class="label">Live sessions</span>
+      <p class="meta" id="sess-empty" style="margin-top:8px">No decks open. Each open deck tab shows up here with its own ID.</p>
+      <ul class="sessions" id="sessions"></ul>
+    </div>
+  </section>
+</main>
+
+<nav class="tabs" role="tablist" aria-label="Companion sections">
+  <button role="tab" id="t-live" aria-controls="tab-live" data-tab="live"><span aria-hidden="true">▶</span>Live</button>
+  <button role="tab" id="t-slides" aria-controls="tab-slides" data-tab="slides"><span aria-hidden="true">▤</span>Slides</button>
+  <button role="tab" id="t-auto" aria-controls="tab-auto" data-tab="auto"><span aria-hidden="true">⟳</span>Auto</button>
+  <button role="tab" id="t-settings" aria-controls="tab-settings" data-tab="settings"><span aria-hidden="true">⚙</span>Settings</button>
+  <button role="tab" id="t-sessions" aria-controls="tab-sessions" data-tab="sessions"><span aria-hidden="true">◉</span>Sessions</button>
+</nav>
+<dialog id="slide-dialog" aria-labelledby="sd-title"><form method="dialog" class="editor" id="sd-body"></form></dialog>
+<div class="toast" id="toast" role="alert"></div>
+
+<script>
+  const $ = id => document.getElementById(id);
+  const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+  const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} } };
+  const clean = t => String(t ?? '').replace(/^\d+ · /, '');
+  const FIELD_LABEL = { heading: 'Heading', text: 'Main text', name: 'Speaker name' };
+  const PRESET = { low: { lens: 'off', res: 0.5 }, medium: { lens: 'off', res: 1 }, high: { lens: 'on', res: 2 }, extreme: { lens: 'extreme', res: 2 } };
+
+  let state = null, sel = store.get('companion-sid'), tab = store.get('companion-tab') || 'live';
+  let draft = null, editing = null, lastSig = '', toastTimer = 0, drag = null;
+
+  const toast = msg => { $('toast').textContent = msg; $('toast').classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').classList.remove('show'), 2600); };
+  async function cmd(c, sid = sel) {
+    if (!sid) { toast('Pick a session first (Sessions tab).'); return false; }
+    try {
+      const r = await fetch('/companion/api/cmd', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...c, sid }) });
+      if (r.status === 409) toast('That session is offline.');
+      else if (!r.ok) toast('Command failed (' + r.status + ').');
+      return r.ok;
+    } catch { toast('No connection to the server.'); return false; }
+  }
+  const current = () => (state?.sessions ?? []).find(x => x.sid === sel);
+
+  // ---------- tabs
+  function showTab(t) {
+    if (!$('tab-' + t)) t = 'live';
+    tab = t; store.set('companion-tab', t); document.body.classList.toggle('wide', t === 'slides');
+    for (const b of document.querySelectorAll('[role=tab]')) {
+      const on = b.dataset.tab === t;
+      b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1;
+      $('tab-' + b.dataset.tab).hidden = !on;
+    }
+  }
+  for (const b of document.querySelectorAll('[role=tab]')) {
+    b.onclick = () => showTab(b.dataset.tab);
+    b.onkeydown = e => {
+      const tabs = [...document.querySelectorAll('[role=tab]')], i = tabs.indexOf(b), d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+      if (d) { const n = tabs[(i + d + tabs.length) % tabs.length]; n.focus(); showTab(n.dataset.tab); }
+    };
+  }
+  $('chip').onclick = () => showTab('sessions');
+
+  // ---------- render
+  function render() {
+    const all = (state?.sessions ?? []).sort((a, b) => b.online - a.online || b.since - a.since);
+    if (!all.some(x => x.sid === sel)) sel = (all.find(x => x.online) ?? all[0])?.sid ?? null;
+    store.set('companion-sid', sel);
+    const s = current();
+    $('dot').classList.toggle('on', !!s?.online);
+    $('conn').replaceChildren(...(s ? [el('b', { textContent: s.sid }), s.online ? '' : ' offline'] : ['No sessions']));
+    renderSessions(all); renderLive(s); renderSettings(s); renderSlides(s); renderAuto(s);
+  }
+
+  // ---------- video
+  const fmt = t => { t = Math.max(0, Math.floor(t || 0)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
+  let seeking = false;
+  function renderVideo(s) {
+    const v = s?.online ? s.video : null;
+    $('video-card').hidden = !v;
+    if (!v) return;
+    const r = $('v-seek');
+    r.max = v.d;
+    if (!seeking) { r.value = v.t; $('v-time').textContent = `${fmt(v.t)} / ${fmt(v.d)}`; }
+    r.setAttribute('aria-valuetext', `${fmt(r.value)} of ${fmt(v.d)}`);
+    $('v-play').textContent = v.paused ? '▶ Play' : '❚❚ Pause';
+    $('v-muted').hidden = !v.muted;
+  }
+  const seekTo = t => { const v = current()?.video; if (!v) return; t = Math.min(Math.max(0, t), v.d); $('v-seek').value = t; cmd({ type: 'video', action: 'seek', t }); };
+  $('v-seek').addEventListener('input', () => { seeking = true; const v = current()?.video; $('v-time').textContent = `${fmt($('v-seek').value)} / ${fmt(v?.d)}`; });
+  $('v-seek').addEventListener('change', () => { seekTo(+$('v-seek').value); setTimeout(() => { seeking = false; }, 600); });
+  $('v-back').onclick = () => seekTo((current()?.video?.t ?? 0) - 10);
+  $('v-fwd').onclick = () => seekTo((current()?.video?.t ?? 0) + 10);
+  $('v-play').onclick = () => { const v = current()?.video; if (v) cmd({ type: 'video', action: v.paused ? 'play' : 'pause' }); };
+
+  // ---------- schedule: how long the current slot has left, against the program times
+  const at = (time, s) => { const m = /(\d+):(\d+)\s*(AM|PM)/.exec(time ?? ''), day = s?.settings?.cd?.start?.slice(0, 10); if (!m || !day) return NaN;
+    return Date.parse(`${day}T${String(m[1] % 12 + (m[3] === 'PM' ? 12 : 0)).padStart(2, '0')}:${m[2]}`); };
+  function renderSlot(s) {
+    const box = $('slot'), L = s?.slides ?? [];
+    let i = s?.current ?? -1; while (i >= 0 && !L[i]?.at) i--;
+    const start = at(L[i]?.at, s), nextAt = L.slice((s?.current ?? 0) + 1).map(x => at(x.at, s)).find(t => t > start), now = Date.now();
+    if (!Number.isFinite(start) || !Number.isFinite(nextAt) || now < start - 36e5 || now > nextAt + 36e5) { box.hidden = true; return; }
+    const mins = t => Math.round(Math.abs(t) / 6e4), span = `${L[i].at.replace(/ (AM|PM)$/, '')} – ${new Date(nextAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`;
+    box.hidden = false; box.className = 'slot' + (now > nextAt ? ' over' : '');
+    box.replaceChildren('Slot ' + span + ' · ', el('b', { textContent: now < start ? `starts in ${mins(start - now)} min` : now <= nextAt ? `${mins(nextAt - now)} min left` : `running ${mins(now - nextAt)} min over` }));
+  }
+
+  function renderLive(s) {
+    renderVideo(s); renderSlot(s);
+    if (s?.fullscreen) $('fs-hint').hidden = true;
+    $('fs').textContent = s?.fullscreen ? '⤓ Exit fullscreen on projector' : '⛶ Fullscreen on projector'; $('fs').disabled = !s?.online;
+    if (!s?.slides) { $('now').textContent = s ? 'Waiting for the deck…' : 'No session selected'; $('pos').textContent = ''; $('next').textContent = ''; $('list').replaceChildren(); return; }
+    const cur = s.slides[s.current], nxt = s.slides[s.current + 1];
+    $('now').textContent = cur ? clean(cur.title) : '—';
+    $('pos').textContent = `Slide ${s.current + 1} of ${s.slides.length}${cur?.at ? ' · scheduled ' + cur.at : ''}`;
+    $('next').replaceChildren(...(nxt ? ['Next: ', el('b', { textContent: clean(nxt.title) })] : ['Last slide']));
+    $('list').replaceChildren(...s.slides.map((x, i) => {
+      const b = el('button', {}, el('span', { className: 't', textContent: x.at || '' }), el('span', { className: 'n', textContent: clean(x.title) }),
+        ...(i === s.current ? [el('span', { className: 'badge', textContent: 'Now showing' })] : []));
+      b.setAttribute('aria-current', i === s.current);
+      b.onclick = () => cmd({ type: 'goto', index: i });
+      return el('li', {}, b);
+    }));
+  }
+
+  function renderSessions(all) {
+    $('sess-empty').hidden = all.length > 0;
+    $('sessions').replaceChildren(...all.map(x => {
+      const li = el('li', { className: 'sess' }), slide = x.slides?.[x.current];
+      li.setAttribute('aria-current', x.sid === sel);
+      const info = el('div', { className: 'sinfo' }, el('span', { className: 'id', textContent: x.sid }), ' · ' + x.client, el('br'),
+        slide ? el('b', { textContent: `${x.current + 1}/${x.slides.length} ${clean(slide.title)}` }) : 'starting…',
+        ' · since ' + new Date(x.since).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }),
+        ...(x.online ? [] : [' · ', el('span', { className: 'off', textContent: 'offline' })]));
+      const ctl = el('button', { textContent: x.sid === sel ? 'Controlling' : 'Control' });
+      ctl.setAttribute('aria-label', `Control session ${x.sid}`);
+      ctl.onclick = () => { sel = x.sid; draft = null; editing = null; lastSig = ''; render(); showTab('live'); };
+      const rl = el('button', { textContent: 'Reload' });
+      rl.setAttribute('aria-label', `Reload the deck for session ${x.sid}`);
+      rl.onclick = () => { cmd({ type: 'reload' }, x.sid); toast(`Reloading ${x.sid}…`); };
+      const open = el('a', { href: '/?follow=' + x.sid, target: '_blank', rel: 'noopener', textContent: 'Open here ↗' });
+      open.setAttribute('aria-label', `Open a live mirror of session ${x.sid}`);
+      li.append(info, ctl, rl, open); return li;
+    }));
+  }
+
+  // ---------- settings
+  const seg = (opts, cur, on) => el('div', { className: 'chips' }, ...opts.map(([v, l]) => {
+    const b = el('button', { textContent: l }); b.setAttribute('aria-pressed', typeof cur === 'function' ? cur(v) : v === cur); b.onclick = () => on(v); return b;
+  }));
+  const field = (label, ...kids) => el('div', { className: 'field' }, el('span', { className: 'flabel', textContent: label }), ...kids);
+  function renderSettings(s) {
+    const box = $('settings'), st = s?.settings;
+    if (!st?.gfx || !st.cd || !st.timer) { lastSig = ''; return box.replaceChildren(el('p', { className: 'meta', style: 'margin-top:8px', textContent: s ? 'Waiting for the deck…' : 'Pick a session.' })); }
+    const sig = sel + JSON.stringify(st) + s.slides.map(x => x.key).join();
+    if (sig === lastSig || (box.contains(document.activeElement) && document.activeElement.tagName === 'INPUT')) return;
+    lastSig = sig;
+    const set = o => cmd({ type: 'settings', ...o }), g = st.gfx, c = st.cd, t = st.timer;
+    const kids = [field('Graphics', seg([['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['extreme', 'CAN IT RUN LIQUID GLASS?'], ['custom', 'Custom']], g.preset,
+      v => set({ gfx: v === 'custom' ? { ...g, preset: v } : { ...PRESET[v], preset: v } })))];
+    if (g.preset === 'custom') kids.push(
+      field('Liquid glass', seg([['off', 'Off'], ['on', 'On'], ['extreme', 'Extreme']], g.lens, v => set({ gfx: { ...g, lens: v } }))),
+      field('Render resolution', seg([[0.5, '0.5×'], [0.75, '0.75×'], [1, '1×'], [2, 'Native']], g.res, v => set({ gfx: { ...g, res: v } }))));
+    const dt = (k, label) => { const i = el('input', { type: 'datetime-local', value: c[k] }); i.setAttribute('aria-label', label); i.onchange = () => i.value && set({ cd: { ...c, [k]: i.value } }); return field(label, i); };
+    kids.push(field('Countdown slide', seg([[false, 'Off'], [true, 'On']], c.on, v => set({ cd: { ...c, on: v } }))), dt('reg', 'Registration'), dt('start', 'Program start'),
+      field('Timer', seg([['manual', 'Manual'], ['auto', 'Automatic (program times)'], ['interval', 'Interval']], t.mode,
+        v => set({ timer: { ...t, mode: v, ...(v === 'interval' ? { every: t.every ?? 15, loop: t.loop ?? true } : {}) } }))),
+      ...(t.mode === 'interval' ? (() => {
+        const n = el('input', { type: 'number', min: 3, max: 3600, value: t.every ?? 15, style: 'width:110px' }); n.setAttribute('aria-label', 'Seconds per slide');
+        n.onchange = () => { const v = Math.min(3600, Math.max(3, Math.round(+n.value || 15))); n.value = v; set({ timer: { ...t, every: v } }); };
+        const quick = seg([[10, '10s'], [15, '15s'], [30, '30s'], [60, '1 min']], t.every ?? 15, v => set({ timer: { ...t, every: v } }));
+        return [field('Advance every (seconds)', el('div', { className: 'row', style: 'flex-wrap:wrap' }, n, quick)),
+                field('After the last slide', seg([[true, 'Loop to slide 1'], [false, 'Stop']], t.loop !== false, v => set({ timer: { ...t, loop: v } }))),
+                el('p', { className: 'meta', style: 'margin-top:8px', textContent: 'Moving slides by hand restarts the count. Videos always play to the end first.' })];
+      })() : []),
+      field('On-screen controls (projector)', seg([['shown', 'Shown'], ['hidden', 'Hidden']], st.ui?.controls ?? 'shown', v => set({ ui: { controls: v } }))));
+    if (t.mode === 'auto') {
+      kids.push(field('Applies to', seg([['all', 'All slides'], ['some', 'Specific slides']], t.scope, v => set({ timer: { ...t, scope: v } }))));
+      if (t.scope === 'some') kids.push(field('Auto slides', seg(s.slides.filter(x => x.at && x.key).map(x => [x.key, `${x.at} · ${clean(x.title)}`]), v => t.ids.includes(v),
+        v => set({ timer: { ...t, ids: t.ids.includes(v) ? t.ids.filter(k => k !== v) : [...t.ids, v] } }))));
+    }
+    box.replaceChildren(...kids);
+  }
+
+  // ---------- slides: order, hidden, text edits. A local draft, applied in one go (the deck reloads once).
+  const savedTimes = s => Object.fromEntries(s.catalog.filter(x => (x.at || null) !== (x.baseAt || null)).map(x => [x.key, x.at || '']));
+  const snapshot = s => JSON.stringify([s.catalog.map(x => x.key), s.catalog.filter(x => x.hidden).map(x => x.key).sort(), s.settings?.edits ?? {}, savedTimes(s)]);
+  const to24 = t => { const m = /(\d+):(\d+)\s*(AM|PM)/.exec(t ?? ''); return m ? `${String(m[1] % 12 + (m[3] === 'PM' ? 12 : 0)).padStart(2, '0')}:${m[2]}` : ''; };
+  const from24 = v => { const [h, m] = v.split(':').map(Number); return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
+  const timeOf = (k, x) => draft.times[k] !== undefined ? draft.times[k] || null : x.at;
+  const freshDraft = s => ({ sid: s.sid, order: s.catalog.map(x => x.key), hidden: new Set(s.catalog.filter(x => x.hidden).map(x => x.key)),
+                             edits: JSON.parse(JSON.stringify(s.settings?.edits ?? {})), times: savedTimes(s), base: snapshot(s) });
+  const dirty = () => !!draft && JSON.stringify([draft.order, [...draft.hidden].sort(), draft.edits, draft.times]) !== draft.base;
+
+  // Slide sorter: a PowerPoint-style grid of thumbnails. Drag a card (or its ⠿ grip / arrow keys) to move it.
+  const thumbUrl = k => `/assets/thumbs/${encodeURIComponent(k)}.jpg`;
+  const nameOf = (k, x, ed) => x.fields ? (k.startsWith('spk-') ? `${ed.heading || x.fields.heading}: ${ed.name || x.fields.name}` : ed.heading || clean(x.title)) : clean(x.title);
+  function renderSlides(s) {
+    const box = $('slides');
+    if (!s?.catalog?.length) {
+      box.replaceChildren(el('p', { className: 'meta', style: 'margin-top:8px', textContent: s ? 'Waiting for the deck. If it was opened before this update, reload it from the Sessions tab.' : 'Pick a session.' }));
+      $('applybar').hidden = true; $('slide-count').textContent = ''; return;
+    }
+    if (!draft || draft.sid !== s.sid || (!dirty() && !drag && !editing)) draft = freshDraft(s);
+    const cat = Object.fromEntries(s.catalog.map(x => [x.key, x])), nowKey = s.slides?.[s.current]?.key;
+    $('slide-count').textContent = `${draft.order.length - draft.hidden.size} shown · ${draft.hidden.size} hidden`;
+    let n = 0;
+    box.replaceChildren(...draft.order.filter(k => cat[k]).map(k => {
+      const x = cat[k], hid = draft.hidden.has(k), ed = draft.edits[k] ?? {}, edited = Object.keys(ed).length > 0, name = nameOf(k, x, ed);
+      const li = el('li', { className: 'card-slide' + (hid ? ' hidden-slide' : '') + (drag?.key === k ? ' dragging' : '') });
+      li.dataset.key = k; li.setAttribute('aria-current', k === nowKey);
+      const img = el('img', { src: thumbUrl(k), alt: '', loading: 'lazy', draggable: false });
+      const ph = el('span', { className: 'ph', textContent: name, hidden: true });
+      img.onerror = () => { img.remove(); ph.hidden = false; };
+      const grip = el('button', { className: 'grip', textContent: '⠿' });
+      grip.setAttribute('aria-label', `Move ${name}. Use arrow keys, or drag.`);
+      grip.onkeydown = e => { const d = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key]; if (d) { e.preventDefault(); move(k, d); focusGrip(k); } };
+      const eye = el('button', { textContent: hid ? '🙈' : '👁' });
+      eye.setAttribute('aria-pressed', hid); eye.setAttribute('aria-label', `${hid ? 'Show' : 'Hide'} ${name}`);
+      eye.onclick = e => { e.stopPropagation();
+        if (hid) draft.hidden.delete(k); else if (draft.hidden.size + 1 >= draft.order.length) return toast('At least one slide must stay visible.'); else draft.hidden.add(k);
+        renderSlides(current()); };
+      const pen = el('button', { textContent: '✎' }); pen.setAttribute('aria-label', `Edit ${name}`);
+      pen.onclick = e => { e.stopPropagation(); openEditor(k); };
+      const thumb = el('div', { className: 'thumb' }, img, ph, grip, el('div', { className: 'tools' }, eye, pen), ...(hid ? [el('span', { className: 'badge muted hid', textContent: 'Hidden' })] : []));
+      thumb.onpointerdown = e => { if (e.target.closest('.tools')) return; startDrag(e, k); };
+      thumb.ondblclick = () => { const i = (current()?.slides ?? []).findIndex(y => y.key === k); if (i >= 0) { cmd({ type: 'goto', index: i }); toast(`Showing ${name}`); } else toast('Apply your changes first: this slide is hidden or new.'); };
+      const tm = timeOf(k, x), retimed = draft.times[k] !== undefined;
+      const sub = el('div', { className: 'sub' }, ...(tm ? [tm] : []), ...(k === nowKey ? [el('span', { className: 'badge', textContent: 'Now showing' })] : []),
+        ...(edited ? [el('span', { className: 'badge edit', textContent: 'Edited' })] : []), ...(retimed ? [el('span', { className: 'badge edit', textContent: 'Time changed' })] : []));
+      li.append(thumb, el('div', { className: 'cap' }, el('span', { className: 'n', textContent: hid ? '–' : ++n }), el('div', {}, el('div', { className: 'title', textContent: name }), sub)));
+      return li;
+    }));
+    $('applybar').hidden = !dirty();
+  }
+  function move(k, d) { const o = draft.order, i = o.indexOf(k), j = i + d; if (j < 0 || j >= o.length) return; [o[i], o[j]] = [o[j], o[i]]; renderSlides(current()); }
+  const focusGrip = k => $('slides').querySelector(`[data-key="${CSS.escape(k)}"] .grip`)?.focus();
+
+  // Editor dialog: time + text fields for one slide (changes go into the draft).
+  function openEditor(k) {
+    const s = current(), x = s?.catalog?.find(y => y.key === k); if (!x) return;
+    editing = k; const ed = draft.edits[k] ?? {}, tm = timeOf(k, x), body = $('sd-body');
+    const ti = el('input', { type: 'time', value: to24(tm) }), none = el('input', { type: 'checkbox', checked: !tm });
+    ti.setAttribute('aria-label', 'Scheduled start time'); ti.disabled = !tm; none.onchange = () => { ti.disabled = none.checked; };
+    const inputs = Object.keys(x.fields ?? {}).map(f => { const i = el('input', { value: ed[f] ?? x.fields[f], maxLength: 200 }); i.dataset.f = f; return el('label', {}, FIELD_LABEL[f] ?? f, i); });
+    const done = el('button', { className: 'primary', textContent: 'Done', value: 'done' }), revert = el('button', { textContent: 'Revert to original', value: 'revert' }), cancel = el('button', { textContent: 'Cancel', value: 'cancel' });
+    body.replaceChildren(el('h2', { id: 'sd-title', textContent: nameOf(k, x, ed) }),
+      el('img', { src: thumbUrl(k), alt: '', style: 'width:100%;border-radius:10px;aspect-ratio:16/9;object-fit:cover' }),
+      el('label', {}, 'Scheduled start (the automatic timer and slot times use this)', el('div', { className: 'row' }, ti, el('label', { className: 'row', style: 'gap:6px;font-size:13px' }, none, 'No time'))),
+      ...inputs, ...(x.fields ? [] : [el('p', { className: 'meta', textContent: 'This slide has no editable text (only its time, position and visibility).' })]),
+      el('div', { className: 'row', style: 'flex-wrap:wrap' }, revert, el('span', { className: 'spacer' }), cancel, done));
+    const dlg = $('slide-dialog');
+    dlg.onclose = () => {
+      if (dlg.returnValue === 'done') {
+        const o = {}; for (const i of body.querySelectorAll('input[data-f]')) { const v = i.value.trim(); if (v && v !== x.fields[i.dataset.f]) o[i.dataset.f] = v; }
+        const nt = none.checked || !ti.value ? '' : from24(ti.value);
+        if (nt === (x.baseAt || '')) delete draft.times[k]; else draft.times[k] = nt;
+        if (Object.keys(o).length) draft.edits[k] = o; else delete draft.edits[k];
+      } else if (dlg.returnValue === 'revert') { delete draft.edits[k]; delete draft.times[k]; }
+      editing = null; renderSlides(current());
+    };
+    dlg.returnValue = ''; dlg.showModal();
+  }
+
+  // Grid drag (mouse and touch). Starts after a small move so taps/double-clicks still work; the drop target is the
+  // card whose centre is nearest the pointer. Listeners live on window so re-rendering doesn't drop the drag.
+  function startDrag(e, k) {
+    const x0 = e.clientX, y0 = e.clientY; let live = false;
+    const scroll = setInterval(() => { if (!drag) return; if (drag.y < 90) scrollBy(0, -14); else if (drag.y > innerHeight - 170) scrollBy(0, 14); }, 30);
+    const onMove = ev => {
+      if (!live) { if (Math.hypot(ev.clientX - x0, ev.clientY - y0) < 8) return; live = true; getSelection()?.removeAllRanges(); document.body.classList.add('dragging'); drag = { key: k, y: ev.clientY }; renderSlides(current()); }
+      ev.preventDefault(); drag.y = ev.clientY;
+      const cards = [...$('slides').children].filter(c => c.dataset.key);
+      let best = -1, dist = Infinity;
+      cards.forEach((c, i) => { const r = c.querySelector('.thumb').getBoundingClientRect(), d = Math.hypot(ev.clientX - (r.left + r.width / 2), ev.clientY - (r.top + r.height / 2)); if (d < dist) { dist = d; best = i; } });
+      const o = draft.order; // cards mirror draft.order one to one
+      if (best >= 0 && best !== o.indexOf(k)) { o.splice(o.indexOf(k), 1); o.splice(best, 0, k); renderSlides(current()); }
+    };
+    const end = () => { clearInterval(scroll); removeEventListener('pointermove', onMove); removeEventListener('pointerup', end); removeEventListener('pointercancel', end);
+      if (live) { drag = null; document.body.classList.remove('dragging'); renderSlides(current()); } };
+    addEventListener('pointermove', onMove, { passive: false }); addEventListener('pointerup', end); addEventListener('pointercancel', end);
+  }
+  // Thumbnail size (remembered on this device).
+  { const z = $('zoom'), v = +store.get('companion-zoom') || (innerWidth < 600 ? 140 : 200); z.value = v; document.documentElement.style.setProperty('--thumb', v + 'px');
+    z.oninput = () => { document.documentElement.style.setProperty('--thumb', z.value + 'px'); store.set('companion-zoom', z.value); }; }
+
+  $('apply').onclick = async () => {
+    if (!dirty()) return;
+    if (await cmd({ type: 'settings', order: draft.order, hidden: [...draft.hidden], edits: draft.edits, times: draft.times })) { toast('Applied. The deck is reloading…'); draft = null; editing = null; }
+  };
+  $('discard').onclick = () => { draft = null; editing = null; renderSlides(current()); };
+  $('resetAll').onclick = async () => { if (await cmd({ type: 'settings', order: [], hidden: [], edits: {}, times: {} })) { toast('Reset. The deck is reloading…'); draft = null; editing = null; } };
+
+  // ---------- automations (the deck's own workflow engine)
+  const secs = t => t >= 60 ? `${Math.floor(t / 60)}m ${t % 60 ? (t % 60) + 's' : ''}`.trim() : `${t}s`;
+  let wb = { name: '', steps: [], replace: null };
+  function renderAuto(s) {
+    const w = s?.online ? s.wf : null;
+    $('wf-state').textContent = !w ? (s ? 'Waiting for the deck…' : '') : w.playing ? '● Playing' : 'Stopped';
+    $('wf-error').hidden = !w?.error; $('wf-error').textContent = w?.error ? 'Last import failed: ' + w.error : '';
+    $('wf-play').textContent = w?.playing ? '❚❚ Pause' : '▶ Play';
+    $('wf-play').disabled = !w || (!w.playing && !w.canPlay); $('wf-stop').disabled = !w?.playing; $('wf-download').disabled = !w?.json; $('wf-edit').disabled = !w?.json;
+    $('wf-list').replaceChildren(...(w?.list ?? []).map(x => {
+      const li = el('li', { className: 'sess' }); li.setAttribute('aria-current', x.id === w.active);
+      const pick = el('button', { textContent: x.id === w.active ? 'Selected' : 'Select' }); pick.setAttribute('aria-label', `Select automation ${x.name}`);
+      pick.onclick = () => cmd({ type: 'wf', action: 'select', id: x.id });
+      const del = el('button', { textContent: 'Remove', disabled: w.list.length <= 1 }); del.setAttribute('aria-label', `Remove automation ${x.name}`);
+      del.onclick = () => { if (confirm(`Remove "${x.name}" from this deck?`)) cmd({ type: 'wf', action: 'remove', id: x.id }); };
+      li.append(el('div', { className: 'sinfo' }, el('b', { textContent: x.name }), el('br'), `${x.steps} step${x.steps === 1 ? '' : 's'} · ${secs(x.total)}`), pick, del);
+      return li;
+    }));
+    renderBuilder(s);
+  }
+  function renderBuilder(s) {
+    const slides = s?.slides ?? [];
+    $('wb-title').textContent = wb.replace ? 'Edit automation' : 'Build an automation';
+    if (document.activeElement !== $('wb-name')) $('wb-name').value = wb.name;
+    if ($('wb-steps').contains(document.activeElement)) return;
+    $('wb-steps').replaceChildren(...wb.steps.map((st, i) => {
+      const sel = el('select'); sel.setAttribute('aria-label', `Step ${i + 1} slide`);
+      slides.forEach((x, j) => sel.append(el('option', { value: j, textContent: clean(x.title), selected: j === st.slide })));
+      sel.onchange = () => { st.slide = +sel.value; };
+      const dur = el('input', { type: 'number', min: 1, max: 3600, value: st.sec }); dur.setAttribute('aria-label', `Step ${i + 1} seconds`); dur.oninput = () => { st.sec = Math.max(1, +dur.value || 1); };
+      const rep = el('input', { type: 'number', min: 1, max: 99, value: st.repeat }); rep.setAttribute('aria-label', `Step ${i + 1} repeat`); rep.oninput = () => { st.repeat = Math.max(1, +rep.value || 1); };
+      const x = el('button', { className: 'icon', textContent: '✕' }); x.setAttribute('aria-label', `Remove step ${i + 1}`); x.onclick = () => { wb.steps.splice(i, 1); renderBuilder(current()); };
+      return el('li', { className: 'wbrow' }, el('label', {}, `Step ${i + 1}`, sel), el('label', {}, 'Seconds', dur), el('label', {}, 'Repeat', rep), x);
+    }));
+  }
+  $('wb-name').oninput = () => { wb.name = $('wb-name').value; };
+  $('wb-add').onclick = () => { const s = current(), last = wb.steps.at(-1); wb.steps.push({ slide: Math.min((last?.slide ?? (s?.current ?? 0) - 1) + 1, Math.max(0, (s?.slides?.length ?? 1) - 1)), sec: last?.sec ?? 10, repeat: 1 }); renderBuilder(s); };
+  $('wb-clear').onclick = () => { wb = { name: '', steps: [], replace: null }; renderBuilder(current()); };
+  $('wb-save').onclick = async () => {
+    if (!wb.steps.length) return toast('Add at least one step.');
+    const json = JSON.stringify({ version: 1, workflows: [{ name: wb.name.trim() || 'Automation', rules: wb.steps.map(x => ({ slideIndices: [x.slide], durationSec: x.sec, repeat: x.repeat })) }] });
+    if (await cmd({ type: 'wf', action: 'import', json, ...(wb.replace ? { replace: wb.replace } : {}) })) { toast(wb.replace ? 'Automation updated.' : 'Automation added.'); wb = { name: '', steps: [], replace: null }; renderBuilder(current()); }
+  };
+  $('wf-edit').onclick = () => {
+    const w = current()?.wf; if (!w?.json) return;
+    try {
+      const j = JSON.parse(w.json), i = w.list.findIndex(x => x.id === w.active), src = j.workflows?.[i];
+      if (!src) return;
+      wb = { name: src.name, replace: w.active, steps: src.rules.flatMap(r => r.slideIndices.map(si => ({ slide: si, sec: r.durationSec, repeat: r.repeat }))) };
+      renderBuilder(current()); $('wb-name').focus();
+    } catch { toast('Could not read that automation.'); }
+  };
+  $('wf-play').onclick = () => { const w = current()?.wf; if (w) cmd({ type: 'wf', action: w.playing ? 'pause' : 'play' }); };
+  $('wf-stop').onclick = () => cmd({ type: 'wf', action: 'stop' });
+  $('wf-download').onclick = () => {
+    const w = current()?.wf; if (!w?.json) return;
+    const a = el('a', { href: URL.createObjectURL(new Blob([w.json], { type: 'application/json' })), download: `devfest-automations-${current().sid}.json` });
+    document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+  $('wf-file').onchange = async () => {
+    const f = $('wf-file').files?.[0]; $('wf-file').value = '';
+    if (!f) return; if (f.size > 60000) return toast('That file is too large (max 60 KB).');
+    const json = await f.text();
+    try { JSON.parse(json); } catch { return toast('That file is not valid JSON.'); }
+    if (await cmd({ type: 'wf', action: 'import', json })) toast(`Imported ${f.name}.`);
+  };
+
+  // ---------- wiring
+  function connect() {
+    const es = new EventSource('/companion/api/events');
+    es.onmessage = e => { try { state = JSON.parse(e.data); } catch { return; } if (!drag) render(); };
+    es.onerror = () => { $('dot').classList.remove('on'); $('conn').textContent = 'Reconnecting…'; };
+  }
+  $('fs').onclick = async () => { const s = current(), on = !s?.fullscreen; if (await cmd({ type: 'fullscreen', on })) { if (on) setTimeout(() => { if (!current()?.fullscreen) $('fs-hint').hidden = false; }, 1500); else $('fs-hint').hidden = true; } };
+  const go = d => { navigator.vibrate?.(12); cmd({ type: d }); };
+  $('prev').onclick = () => go('prev');
+  $('nextBtn').onclick = () => go('next');
+  // Laptop shortcuts: → / PageDown / Space = next, ← / PageUp = previous (not while typing or on a control).
+  addEventListener('keydown', e => {
+    const t = e.target;
+    if (e.metaKey || e.ctrlKey || e.altKey || t.closest?.('input, textarea, select, button, a, [role=tab]')) return;
+    if (['ArrowRight', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); go('next'); }
+    else if (['ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); go('prev'); }
+  });
+  const tick = () => { $('clock').textContent = new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', second: '2-digit' }); renderSlot(current()); };
+  tick(); setInterval(tick, 1000);
+  showTab(tab); connect();
+</script>
+</body>
+</html>

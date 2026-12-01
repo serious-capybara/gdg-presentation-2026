@@ -1,0 +1,30 @@
+- main [ref=f7e2]:
+  - generic [ref=f7e3]: Glass variants
+  - heading "Optimized vs realistic." [level=1] [ref=f7e4]
+  - paragraph [ref=f7e5]: "Optimized is frosted blur: fast everywhere. Realistic bends the background at the rim with a chromatic fringe. It runs in Chromium and costs more, so it is a setting, not the default."
+  - generic [ref=f7e6]:
+    - generic [ref=f7e7]:
+      - generic [ref=f7e8]: Glass
+      - combobox "Glass" [ref=f7e9]:
+        - option "Optimized"
+        - option "Realistic" [selected]
+    - generic [ref=f7e10]:
+      - generic [ref=f7e11]: Refraction intensity
+      - generic [ref=f7e12]:
+        - generic [aria-hidden] [ref=f7e13]: Subtle
+        - slider "Refraction intensity" [ref=f7e14]: "0.5"
+        - generic [aria-hidden] [ref=f7e15]: Strong
+    - status [ref=f7e16]: "Glass: realistic"
+    - paragraph [ref=f7e17]: Measuring frame rate…
+  - generic [ref=f7e18]:
+    - generic [aria-hidden]: LIQUID GLASS REFRACTS THE EDGE · LIQUID GLASS REFRACTS THE EDGE · LIQUID GLASS REFRACTS THE EDGE · LIQUID GLASS REFRACTS THE EDGE · LIQUID GLASS REFRACTS THE EDGE · LIQUID GLASS REFRACTS THE EDGE
+    - generic [ref=f7e19]:
+      - region "Optimized" [ref=f7e20]:
+        - heading "Optimized" [level=2] [ref=f7e21]
+        - paragraph [ref=f7e22]: Always frosted, whatever the Glass setting says.
+      - region "Follows the setting" [ref=f7e23]:
+        - heading "Follows the setting" [level=2] [ref=f7e24]
+        - paragraph [ref=f7e25]: Realistic when Glass is set to realistic and the browser supports it; frosted otherwise.
+    - generic [ref=f7e26]:
+      - button "Clear glass" [ref=f7e27] [cursor=pointer]
+      - button "Tinted glass" [ref=f7e28] [cursor=pointer]

@@ -1,0 +1,118 @@
+- generic [ref=f4e4]:
+  - generic [ref=f4e8]:
+    - generic:
+      - generic:
+        - generic:
+          - img "Google Developer Group Cebu"
+        - generic:
+          - generic:
+            - generic:
+              - img "D"
+          - generic:
+            - generic:
+              - img "E"
+          - generic:
+            - generic:
+              - img "V"
+          - generic:
+            - generic:
+              - img "F"
+          - generic:
+            - generic:
+              - img "E"
+          - generic:
+            - generic:
+              - img "S"
+          - generic:
+            - generic:
+              - img "T"
+        - generic: CEBU 2026
+      - generic "Event themes" [ref=f4e12]:
+        - list [ref=f4e13]:
+          - listitem [ref=f4e14]:
+            - generic [ref=f4e15]: Pioneer
+          - listitem [ref=f4e16]:
+            - generic [ref=f4e17]: Create
+          - listitem [ref=f4e18]:
+            - generic [ref=f4e19]: Grow
+          - listitem [ref=f4e20]:
+            - generic [ref=f4e21]: Level Up
+      - generic:
+        - generic: "#GDGCebu"
+        - generic: "#DevFest2026"
+        - generic: "#DevFest"
+  - navigation "Presentation controls" [ref=f4e22]:
+    - generic [ref=f4e23]:
+      - button "Previous slide" [disabled] [ref=f4e24]
+      - button "Open presentation settings" [active] [pressed] [ref=f4e27] [cursor=pointer]
+      - button "Play automation" [disabled] [ref=f4e30]
+      - button "Aspect ratio" [ref=f4e33] [cursor=pointer]
+      - button "Enter fullscreen" [ref=f4e36] [cursor=pointer]
+      - button "Next slide" [ref=f4e39] [cursor=pointer]
+  - dialog "Presentation settings" [ref=f4e46]:
+    - generic [ref=f4e47]:
+      - generic [ref=f4e48]:
+        - generic [ref=f4e49]:
+          - heading "Presentation Settings" [level=2] [ref=f4e50]
+          - paragraph [ref=f4e51]: Configure multiple automation workflows and slide jump shortcuts.
+          - generic [ref=f4e52]:
+            - 'button "Liquid glass: Off" [ref=f4e53] [cursor=pointer]'
+            - generic [ref=f4e54]: Edge refraction on glass. Prettier, but heavy on Retina / older Macs.
+        - button "Close settings window" [ref=f4e55] [cursor=pointer]
+      - generic [ref=f4e58]:
+        - button "Automation 1 Ctrl+Alt+0" [ref=f4e61] [cursor=pointer]:
+          - generic [ref=f4e62]: Automation 1
+          - generic [ref=f4e63]: Ctrl+Alt+0
+        - button "New automation workflow" [ref=f4e64] [cursor=pointer]: New
+      - generic [ref=f4e67]:
+        - generic [ref=f4e68]:
+          - generic [ref=f4e69]:
+            - generic [ref=f4e70]:
+              - button "Select all slides" [ref=f4e71] [cursor=pointer]
+              - generic [ref=f4e74]: Slides (3)
+            - button "Add selected slides to workflow" [disabled] [ref=f4e75]
+          - generic [ref=f4e78]:
+            - generic [ref=f4e79]:
+              - generic [ref=f4e80]:
+                - button "Select slide 1. Main Hall" [ref=f4e81] [cursor=pointer]
+                - generic [ref=f4e84]:
+                  - paragraph [ref=f4e85]: 1. Main Hall
+                  - paragraph [ref=f4e86]: Ctrl+Shift+0
+              - button "Add slide 1. Main Hall to workflow" [ref=f4e87] [cursor=pointer]
+            - generic [ref=f4e90]:
+              - generic [ref=f4e91]:
+                - button "Select slide 2 · Program Agenda" [ref=f4e92] [cursor=pointer]
+                - generic [ref=f4e95]:
+                  - paragraph [ref=f4e96]: 2 · Program Agenda
+                  - paragraph [ref=f4e97]: Ctrl+Shift+1
+              - button "Add slide 2 · Program Agenda to workflow" [ref=f4e98] [cursor=pointer]
+            - generic [ref=f4e101]:
+              - generic [ref=f4e102]:
+                - button "Select slide 3 · Meet Our Speakers" [ref=f4e103] [cursor=pointer]
+                - generic [ref=f4e106]:
+                  - paragraph [ref=f4e107]: 3 · Meet Our Speakers
+                  - paragraph [ref=f4e108]: Ctrl+Shift+2
+              - button "Add slide 3 · Meet Our Speakers to workflow" [ref=f4e109] [cursor=pointer]
+        - generic [ref=f4e112]:
+          - generic [ref=f4e113]:
+            - textbox "Automation name" [ref=f4e116]: Automation 1
+            - button "Export automation to MP4" [ref=f4e117] [cursor=pointer]
+          - generic [ref=f4e121]:
+            - paragraph [ref=f4e122]: No loop added
+            - paragraph [ref=f4e123]:
+              - text: Click
+              - strong [ref=f4e124]: +
+              - text: next to a slide on the left to add it to Automation 1.
+      - generic [ref=f4e125]:
+        - generic [ref=f4e126]:
+          - strong [ref=f4e127]: ← / →
+          - text: Prev / Next
+        - generic [ref=f4e128]:
+          - strong [ref=f4e129]: Ctrl+Shift+0–Z
+          - text: Jump to Slide
+        - generic [ref=f4e130]:
+          - strong [ref=f4e131]: Ctrl+Alt+0–Z
+          - text: Switch & Run Automation
+        - generic [ref=f4e132]:
+          - strong [ref=f4e133]: Esc
+          - text: Close

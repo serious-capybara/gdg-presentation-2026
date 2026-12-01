@@ -1,0 +1,11 @@
+.playwright-mcp
+reference
+*.md
+vercel.json
+rehash.py
+media
+relay
+.env
+present.command
+present-helper.mjs
+make-thumbs.cjs

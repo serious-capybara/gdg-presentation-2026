@@ -1,0 +1,49 @@
+- generic [ref=f2e4]:
+  - generic [ref=f2e8]:
+    - generic:
+      - generic:
+        - generic:
+          - img "Google Developer Group Cebu"
+        - generic:
+          - generic:
+            - generic:
+              - img "D"
+          - generic:
+            - generic:
+              - img "E"
+          - generic:
+            - generic:
+              - img "V"
+          - generic:
+            - generic:
+              - img "F"
+          - generic:
+            - generic:
+              - img "E"
+          - generic:
+            - generic:
+              - img "S"
+          - generic:
+            - generic:
+              - img "T"
+        - generic: CEBU 2026
+      - generic "Event themes" [ref=f2e12]:
+        - list [ref=f2e13]:
+          - listitem [ref=f2e14]
+          - listitem [ref=f2e16]
+          - listitem [ref=f2e18]
+          - listitem [ref=f2e20]
+          - listitem [ref=f2e22]
+          - listitem [ref=f2e24]
+      - generic:
+        - generic: "#GDGCebu"
+        - generic: "#DevFest2026"
+        - generic: "#DevFest"
+  - navigation "Presentation controls" [ref=f2e26]:
+    - generic [ref=f2e27]:
+      - button "Previous slide" [disabled] [ref=f2e28]
+      - button "Open presentation settings" [ref=f2e31] [cursor=pointer]
+      - button "Play automation" [disabled] [ref=f2e34]
+      - button "Aspect ratio" [ref=f2e37] [cursor=pointer]
+      - button "Enter fullscreen" [ref=f2e40] [cursor=pointer]
+      - button "Next slide" [ref=f2e43] [cursor=pointer]

@@ -1,0 +1,123 @@
+- generic [ref=f5e4]:
+  - generic [ref=f5e8]:
+    - generic:
+      - generic:
+        - generic:
+          - img "Google Developer Group Cebu"
+        - generic:
+          - generic:
+            - generic:
+              - img "D"
+          - generic:
+            - generic:
+              - img "E"
+          - generic:
+            - generic:
+              - img "V"
+          - generic:
+            - generic:
+              - img "F"
+          - generic:
+            - generic:
+              - img "E"
+          - generic:
+            - generic:
+              - img "S"
+          - generic:
+            - generic:
+              - img "T"
+        - generic: CEBU 2026
+      - generic "Event themes" [ref=f5e12]:
+        - list [ref=f5e13]:
+          - listitem [ref=f5e14]:
+            - generic [ref=f5e15]: Explore
+          - listitem [ref=f5e16]:
+            - generic [ref=f5e17]: Stay Curious
+          - listitem [ref=f5e18]:
+            - generic [ref=f5e19]: Connect
+          - listitem [ref=f5e20]:
+            - generic [ref=f5e21]: Learn
+          - listitem [ref=f5e22]:
+            - generic [ref=f5e23]: Grow
+      - generic:
+        - generic: "#GDGCebu"
+        - generic: "#DevFest2026"
+        - generic: "#DevFest"
+  - navigation "Presentation controls" [ref=f5e24]:
+    - generic [ref=f5e25]:
+      - button "Previous slide" [disabled] [ref=f5e26]
+      - button "Open presentation settings" [active] [pressed] [ref=f5e29] [cursor=pointer]
+      - button "Play automation" [disabled] [ref=f5e32]
+      - button "Aspect ratio" [ref=f5e35] [cursor=pointer]
+      - button "Enter fullscreen" [ref=f5e38] [cursor=pointer]
+      - button "Next slide" [ref=f5e41] [cursor=pointer]
+  - dialog "Presentation settings" [ref=f5e49]:
+    - generic [ref=f5e50]:
+      - generic [ref=f5e51]:
+        - generic [ref=f5e52]:
+          - heading "Presentation Settings" [level=2] [ref=f5e53]
+          - paragraph [ref=f5e54]: Configure multiple automation workflows and slide jump shortcuts.
+          - generic [ref=f5e56]:
+            - generic [ref=f5e57]: Graphics
+            - button "Low" [pressed] [ref=f5e58] [cursor=pointer]
+            - button "Medium" [ref=f5e59] [cursor=pointer]
+            - button "High" [ref=f5e60] [cursor=pointer]
+            - button "Custom" [ref=f5e61] [cursor=pointer]
+        - button "Close settings window" [ref=f5e62] [cursor=pointer]
+      - generic [ref=f5e65]:
+        - button "Automation 1 Ctrl+Alt+0" [ref=f5e68] [cursor=pointer]:
+          - generic [ref=f5e69]: Automation 1
+          - generic [ref=f5e70]: Ctrl+Alt+0
+        - button "New automation workflow" [ref=f5e71] [cursor=pointer]: New
+      - generic [ref=f5e74]:
+        - generic [ref=f5e75]:
+          - generic [ref=f5e76]:
+            - generic [ref=f5e77]:
+              - button "Select all slides" [ref=f5e78] [cursor=pointer]
+              - generic [ref=f5e81]: Slides (3)
+            - button "Add selected slides to workflow" [disabled] [ref=f5e82]
+          - generic [ref=f5e85]:
+            - generic [ref=f5e86]:
+              - generic [ref=f5e87]:
+                - button "Select slide 1. Main Hall" [ref=f5e88] [cursor=pointer]
+                - generic [ref=f5e91]:
+                  - paragraph [ref=f5e92]: 1. Main Hall
+                  - paragraph [ref=f5e93]: Ctrl+Shift+0
+              - button "Add slide 1. Main Hall to workflow" [ref=f5e94] [cursor=pointer]
+            - generic [ref=f5e97]:
+              - generic [ref=f5e98]:
+                - button "Select slide 2 · Program Agenda" [ref=f5e99] [cursor=pointer]
+                - generic [ref=f5e102]:
+                  - paragraph [ref=f5e103]: 2 · Program Agenda
+                  - paragraph [ref=f5e104]: Ctrl+Shift+1
+              - button "Add slide 2 · Program Agenda to workflow" [ref=f5e105] [cursor=pointer]
+            - generic [ref=f5e108]:
+              - generic [ref=f5e109]:
+                - button "Select slide 3 · Meet Our Speakers" [ref=f5e110] [cursor=pointer]
+                - generic [ref=f5e113]:
+                  - paragraph [ref=f5e114]: 3 · Meet Our Speakers
+                  - paragraph [ref=f5e115]: Ctrl+Shift+2
+              - button "Add slide 3 · Meet Our Speakers to workflow" [ref=f5e116] [cursor=pointer]
+        - generic [ref=f5e119]:
+          - generic [ref=f5e120]:
+            - textbox "Automation name" [ref=f5e123]: Automation 1
+            - button "Export automation to MP4" [ref=f5e124] [cursor=pointer]
+          - generic [ref=f5e128]:
+            - paragraph [ref=f5e129]: No loop added
+            - paragraph [ref=f5e130]:
+              - text: Click
+              - strong [ref=f5e131]: +
+              - text: next to a slide on the left to add it to Automation 1.
+      - generic [ref=f5e132]:
+        - generic [ref=f5e133]:
+          - strong [ref=f5e134]: ← / →
+          - text: Prev / Next
+        - generic [ref=f5e135]:
+          - strong [ref=f5e136]: Ctrl+Shift+0–Z
+          - text: Jump to Slide
+        - generic [ref=f5e137]:
+          - strong [ref=f5e138]: Ctrl+Alt+0–Z
+          - text: Switch & Run Automation
+        - generic [ref=f5e139]:
+          - strong [ref=f5e140]: Esc
+          - text: Close

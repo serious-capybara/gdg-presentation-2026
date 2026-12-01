@@ -1,0 +1,13 @@
+/* Graphics settings (Settings > Graphics). html[data-lens] = off | on | extreme.
+   extreme: slide backgrounds carry data-glisse-backdrop again, so glass uses the original full-screen lens. */
+html:not([data-lens="extreme"]) [style*="glisse-lens"] { filter: none !important; }
+/* off: large animated glass panels drop the url() refraction (~45 fps on slide 2); small .lg-button controls keep it. */
+html[data-lens="off"] .lg-glass:not(.lg-button) { -webkit-backdrop-filter: blur(2px) saturate(1.5) !important; backdrop-filter: blur(2px) saturate(1.5) !important; }
+/* Automations removed: our Timer (Settings) replaces workflows / sticky keys. */
+[role="tablist"][aria-label="Settings sections"], [data-perf-strip] ~ *,
+[aria-label="Import workflows from JSON"], [aria-label="Export workflows to JSON"],
+[aria-label="Play automation"], [aria-label="Pause automation"] { display: none !important; }
+/* With the automations gone the settings modal shrinks to its content. */
+[class*="h-[600px]"]:has(> [data-perf-strip]) { height: auto !important; }
+/* Companion → Settings → On-screen controls: Hidden. Keyboard and the companion still work. */
+html[data-controls="hidden"] [class*="bottom-8"][class*="right-8"] { display: none !important; }
